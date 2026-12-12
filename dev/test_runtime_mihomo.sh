@@ -62,6 +62,7 @@ curl() {
       esac
       ;;
     bad) return 7 ;;
+    partial) echo "$IP"; return 18 ;;
     wrong) echo 198.51.100.1 ;;
     *) return 8 ;;
   esac
@@ -127,3 +128,24 @@ VIA_MODE=dual-stack
 (add_sudoku) > "$TMPD/dual-stack.log" 2>&1 || { cat "$TMPD/dual-stack.log"; exit 1; }
 expect_restarts 1
 echo "PASS: проверка нового канала с IPv4 на выходе с двумя стеками"
+
+# 6. curl успел отдать ожидаемый IP, но соединение оборвалось.
+reset_fixture
+VIA_MODE=partial
+if (add_sudoku) > "$TMPD/partial.log" 2>&1; then
+  echo "ошибка: неполный ответ принят за подтверждение нового канала" >&2; exit 1
+fi
+cmp -s "$BASE" "$MIHOMO_CONF"
+expect_restarts 2
+echo "PASS: неполный HTTP-ответ вызывает откат"
+
+# 7. Итоговое сообщение тоже учитывает код завершения curl.
+SOCKS_PORT=1080
+ok() { echo success; }
+warn() { echo warning; }
+[ "$(report_sudoku_exit)" = warning ]
+VIA_MODE=good
+[ "$(report_sudoku_exit)" = success ]
+VIA_MODE=wrong
+[ "$(report_sudoku_exit)" = warning ]
+echo "PASS: итоговая проверка отличает успех от обрыва и неверного адреса"

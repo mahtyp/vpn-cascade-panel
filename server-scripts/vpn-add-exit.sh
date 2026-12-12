@@ -95,6 +95,17 @@ sudoku_exit_ip() {
   curl -4 -fsS -m 12 --noproxy '' --socks5-hostname "127.0.0.1:$SOCKS_PORT" "$site"
 }
 
+report_sudoku_exit() {
+  local via
+  if ! via=$(sudoku_exit_ip 2>/dev/null); then
+    warn "SOCKS $SOCKS_PORT → нет полного ответа (ожидался $IP)"
+  elif [ "$via" = "$IP" ]; then
+    ok "SOCKS $SOCKS_PORT → $via"
+  else
+    warn "SOCKS $SOCKS_PORT → ${via:-нет ответа} (ожидался $IP)"
+  fi
+}
+
 add_sudoku() {
   say "2. Sudoku: прокси в Mihomo"
   [ -f "$MIHOMO_CONF" ] || die "нет $MIHOMO_CONF — на этом сервере не настроен Mihomo"
@@ -694,8 +705,7 @@ add_exit_main() {
     if [ "$v" = "$IP" ]; then ok "$IFACE → $v"; else warn "$IFACE → ${v:-нет ответа} (ожидался $IP)"; fi
   fi
   if [ -n "${SOCKS_PORT:-}" ]; then
-    v=$(sudoku_exit_ip || true)
-    if [ "$v" = "$IP" ]; then ok "SOCKS $SOCKS_PORT → $v"; else warn "SOCKS $SOCKS_PORT → ${v:-нет ответа} (ожидался $IP)"; fi
+    report_sudoku_exit
   fi
   if [ "${SUDOKU_ONLY:-0}${AWG_ONLY:-0}${VLESS_ONLY:-0}" != 000 ] && [ "$XUI_ALREADY" != 1 ]; then
     case "${POSITION:-end}" in
