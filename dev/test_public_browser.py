@@ -11,6 +11,47 @@ def go(page, path, title):
     expect(h1).to_have_text(title, timeout=45000)
 
 
+def check_analytics_tabs(page):
+    go(page, "ai", "Аналитика")
+    work = page.get_by_role("tab", name="Запуски и отчёты")
+    settings = page.get_by_role("tab", name="ИИ и расходы")
+    access = page.get_by_role("tab", name="Доступ к VPS")
+    expect(work).to_have_attribute("aria-selected", "true")
+    expect(page.get_by_role("heading", name="Отчёты", exact=True)).to_be_visible()
+    expect(page.locator("#ai-panel-settings")).to_be_hidden()
+    work.focus()
+    page.keyboard.press("ArrowRight")
+    expect(settings).to_be_focused()
+    expect(settings).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("End")
+    expect(access).to_be_focused()
+    page.keyboard.press("Home")
+    expect(work).to_be_focused()
+    settings.click()
+    expect(page.get_by_role("heading", name="Подключение Claude")).to_be_visible()
+    expect(page.get_by_role("heading", name="Расписание и лимиты")).to_be_visible()
+    expect(page.locator("#ai-key")).to_be_visible()
+    limit = page.locator("#ai-month")
+    limit.fill("7")
+    access.click()
+    expect(page.get_by_role("heading", name="Доступ «только чтение»")).to_be_visible()
+    page.evaluate("load()")
+    settings.click()
+    expect(limit).to_have_value("7")
+    # Имитируем ответ после сохранения расписания, не меняя настройки на диске.
+    proxy = page.locator("#ai-proxy")
+    proxy.fill(BASE)
+    proxy.blur()
+    page.evaluate("() => { S.ai.settings.ai_daily = !S.ai.settings.ai_daily; renderAi(); }")
+    expect(proxy).to_have_value(BASE)
+    page.evaluate("load()")
+    expect(proxy).to_have_value(BASE)
+    proxy.fill("")
+    work.click()
+    expect(page.get_by_role("heading", name="Отчёты", exact=True)).to_be_visible()
+    print("PASS: вкладки аналитики, клавиатура и ввод при фоновом обновлении")
+
+
 def main():
     errors = []
     with sync_playwright() as playwright:
@@ -68,9 +109,7 @@ def main():
 
         go(page, "sites", "Сайты и обходы")
         expect(page.locator("#main")).to_contain_text("AWG и Sudoku", timeout=12000)
-        go(page, "ai", "Аналитика")
-        expect(page.locator("#main")).to_contain_text("Ключ API", timeout=12000)
-        print("PASS: сайты и аналитика")
+        check_analytics_tabs(page)
 
         if errors:
             raise AssertionError("JavaScript pageerror: " + " | ".join(errors[:8]))

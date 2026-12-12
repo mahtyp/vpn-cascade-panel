@@ -52,7 +52,10 @@ def main():
         save(page, "schema", full=True)
 
         route(page, "ai", "Аналитика")
-        expect(page.locator("#main")).to_contain_text("Ключ API", timeout=20000)
+        page.get_by_role("tab", name="ИИ и расходы").click()
+        expect(page.locator("#ai-key")).to_be_visible()
+        expect(page.get_by_role("heading", name="Расписание и лимиты")).to_be_visible()
+        page.mouse.move(0, 0)
         save(page, "analytics", full=True)
         if errors:
             raise RuntimeError("Ошибки JavaScript: " + " | ".join(errors[:5]))

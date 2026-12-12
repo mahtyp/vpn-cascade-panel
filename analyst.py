@@ -225,10 +225,10 @@ class Analyst:
         if self.run:
             raise ValueError("агент уже работает — дождитесь отчёта")
         if not self.has_key():
-            raise ValueError("нет ключа API — вставьте его ниже")
+            raise ValueError("нет ключа API — добавьте его на вкладке «ИИ и расходы»")
         model = model if model in MODELS else self.st({"daily": "ai_model_daily", "alarm": "ai_model_alarm"}.get(trigger, "ai_model_manual"))
         if self.month_spent() >= float(self.st("ai_month_usd")):
-            raise ValueError("месячный потолок трат ($%s) исчерпан — его можно поднять ниже" % self.st("ai_month_usd"))
+            raise ValueError("месячный лимит ($%s) исчерпан — изменить его можно на вкладке «ИИ и расходы»" % self.st("ai_month_usd"))
         self.run = {"at": time.time(), "trigger": trigger, "model": model, "steps": [], "cost": 0.0, "question": question,
                     "scope": [s["name"] for s in self.d.cfg.servers if s["id"] in scope], "scope_ids": scope}
         threading.Thread(target=self._go, daemon=True).start()

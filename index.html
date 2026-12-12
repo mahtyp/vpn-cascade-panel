@@ -157,6 +157,19 @@ h2{margin:0;font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.015
 .awg-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
 .awg-tiles .t{border:1px solid var(--border);border-radius:0;padding:12px 16px;background:var(--surface)}.awg-tiles .v{font-size:24px;font-weight:600}
 .addr-b{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--border)}.addr-b:first-child{border-top:0}
+.ai-tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--border)}
+.ai-tabs [role="tab"]{flex:none;position:relative;border:0;padding:10px 14px 12px;color:var(--muted);background:transparent}
+.ai-tabs [aria-selected="true"]{color:var(--accent)}
+.ai-tabs [aria-selected="true"]::after{content:"";position:absolute;inset:auto 0 0;border-bottom:3px solid var(--accent)}
+.ai-tabs :focus-visible{outline-offset:-3px}
+.ai-panel:not([hidden]){display:flex;flex-direction:column;gap:16px}
+.ai-settings-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;align-items:start}
+.ai-settings-grid .setform{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+.ai-connection,.ai-key-fields{display:grid;gap:10px}
+.ai-connection{padding:12px 16px 16px}
+.ai-connection input{min-width:0;width:100%}
+.ai-proxy{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:12px;margin-top:2px}
+@media(max-width:1080px){.ai-settings-grid{grid-template-columns:minmax(0,1fr)}}
 .ai-row{display:grid;grid-template-columns:auto auto 1fr auto;gap:8px 12px;align-items:baseline;padding:12px 16px;border-top:1px solid var(--border);cursor:pointer}
 .ai-row:hover,.ai-row.on{background:var(--hover)}.ai-sum{min-width:0}.ai-row .pill{justify-self:start}
 .ai-rep{padding:4px 16px 16px;display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--border)}
@@ -2633,7 +2646,8 @@ function dnsView(n) {
   </div>`;
 }
 // ------------------------------------------------------------------ «Аналитика»: ИИ-агент и отчёты
-let AIV = { open: null, rep: {}, msg: "", jobs: [], q: "", sel: [], askOpen: false };   // открытый отчёт, загруженные отчёты (id → отчёт), задачи vpn-ro
+const AI_TABS = [["work", "Запуски и отчёты"], ["settings", "ИИ и расходы"], ["access", "Доступ к VPS"]];
+let AIV = { open: null, rep: {}, msg: "", jobs: [], q: "", sel: [], askOpen: false, tab: "work", renderedPanels: {} };
 async function aiJobsPoll() {
   // ход установки vpn-ro по серверам — прямо в списке «Доступ «только чтение»» (а не только в окне первой задачи)
   if (AIV.polling) return;
@@ -2693,17 +2707,61 @@ function roState(sv) {
   if (ro.ver !== R.ver) return ["", "работает, есть новые проверки — «Переставить»"];
   return ["ok", "стоит ✓"];
 }
+function selectAiTab(tab, focus = false) {
+  const selected = $("#ai-tab-" + tab);
+  if (!selected) return;
+  AIV.tab = tab;
+  for (const [id] of AI_TABS) {
+    const active = id === tab, button = $("#ai-tab-" + id);
+    button.setAttribute("aria-selected", active);
+    button.tabIndex = active ? 0 : -1;
+    $("#ai-panel-" + id).hidden = !active;
+  }
+  if (focus) selected.focus();
+}
+
+function renderAiPanels(panels) {
+  const main = $("#main");
+  if (!$("#ai-tabs", main)) {
+    main.innerHTML = `<header class="row"><h1>Аналитика</h1><span class="pill blue">Claude</span></header>
+      <div id="ai-tabs" class="ai-tabs" role="tablist" aria-label="Разделы аналитики">
+        ${AI_TABS.map(([id, name]) => `<button id="ai-tab-${id}" type="button" role="tab" data-act="ai-tab" data-tab="${id}"
+          aria-selected="${AIV.tab === id}" tabindex="${AIV.tab === id ? 0 : -1}">${name}</button>`).join("")}
+      </div>
+      ${AI_TABS.map(([id]) => `<div id="ai-panel-${id}" class="ai-panel" role="tabpanel"
+        aria-labelledby="ai-tab-${id}"${AIV.tab === id ? "" : " hidden"}></div>`).join("")}`;
+    // У каждой формы своя кнопка. При сохранении одной не сбрасываем ввод в соседних.
+    $("#ai-panel-settings", main).innerHTML = `<div class="ai-settings-grid">
+      <section class="card"><div class="head"><h3>Подключение Claude</h3></div>
+        <div class="ai-connection">
+          <div class="ai-key-fields" id="ai-panel-key"></div>
+          <div class="ai-proxy" id="ai-panel-proxy"></div>
+        </div>
+      </section>
+      <section class="card" id="ai-panel-schedule"></section>
+    </div>`;
+    AIV.renderedPanels = {};
+  }
+  const focused = document.activeElement;
+  for (const [id, markup] of Object.entries(panels)) {
+    const panel = $("#ai-panel-" + id, main);
+    if (AIV.renderedPanels[id] === markup || (panel.contains(focused) && focused.matches("input, textarea, select"))) continue;
+    panel.innerHTML = markup;
+    AIV.renderedPanels[id] = markup;
+  }
+}
+
 function renderAi() {
   if (page !== "ai") return;
   if (!AIV.jobsLoaded) { AIV.jobsLoaded = true; aiJobsPoll(); }
   const A = S.ai || {}, st = A.settings || {}, run = A.run, M = A.models || {};
   const mopt = (cur) => Object.entries(M).map(([k, n]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
-  let h = `<div class="row"><h1>Аналитика</h1><span class="muted">ИИ-агент сам смотрит серверы (только чтение) и пишет отчёт</span><div style="flex-grow:1"></div></div>`;
   // запуск и идущий прогон
-  h += `<section class="card"><div class="head"><h3>Проанализировать</h3>
+  let h = `<section class="card"><div class="head"><h3>Проанализировать</h3>
       <span class="sm muted">потрачено в этом месяце ${usd(A.month)} из ${usd(st.ai_month_usd)}</span></div>
     <div style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:12px">`;
-  if (!A.key) h += `<span class="sm">Нужен ключ API Anthropic — блок «Ключ API» ниже.</span>`;
+  if (!A.key) h += `<div class="row"><span class="sm">Для запуска нужен ключ API Anthropic.</span>
+    <button type="button" class="btn sm" data-act="ai-tab" data-tab="settings">Открыть настройки ИИ</button></div>`;
   else if (run) {
     h += `<div class="row" style="gap:8px">${spinIcon(true)}<b>Агент работает</b><span class="sm muted">${esc(AI_TRIG[run.trigger] || "")}, ${esc(M[run.model] || run.model)}, ${usd(run.cost)}</span></div>
       ${run.question ? `<div class="sm ai-q">${esc(run.question)}</div>` : ""}${(run.scope || []).length ? `<span class="sm muted">Серверы: ${esc(run.scope.join(", "))}</span>` : ""}
@@ -2752,9 +2810,10 @@ function renderAi() {
   if (L.length > 3) h += `</details>`;
   if (!L.length) h += `<div class="empty">Отчётов ещё нет.</div>`;
   h += `</section>`;
+  const work = h;
   // доступ «только чтение»
   const srv = S.servers.filter((x) => x.role === "entry" || x.role === "exit");
-  h += `<section class="card"><div class="head"><h3>Доступ «только чтение»</h3><span class="sm muted">пользователь vpn-ro на серверах</span><div style="flex-grow:1"></div>
+  h = `<section class="card"><div class="head"><h3>Доступ «только чтение»</h3><span class="sm muted">пользователь vpn-ro на серверах</span><div style="flex-grow:1"></div>
       <button class="btn sm" data-act="ai-ro-all">Поставить или обновить везде</button></div>
     <div class="sm muted" style="padding:12px 16px 4px">Агент заходит на серверы не под root, а под отдельным пользователем <b>vpn-ro</b> по ключу этой панели. Сервер пускает его только к
       списку проверок (журналы, службы, рукопожатия, задержки, маски Reality…) — любая другая команда получает отказ. Так агента нельзя «уговорить» что-то поменять, даже если в журналах окажется
@@ -2770,10 +2829,10 @@ function renderAi() {
       ${sv.has_password && !busy ? `<button class="btn sm" data-act="ai-ro" data-id="${esc(sv.id)}">${ro && ro.user ? "Переставить" : "Поставить"}</button>` : ""}
       ${ro && ro.user && !busy ? `<button class="btn sm" data-act="ai-ro-rm" data-id="${esc(sv.id)}">Убрать</button>` : ""}</div>`;
   }
-  h += `</section>`;
+  const access = h + `</section>`;
   // расписание и лимиты
   const hours = Array.from({ length: 24 }, (_, i) => `<option value="${i}" ${i === +st.ai_hour ? "selected" : ""}>${String(i).padStart(2, "0")}:00</option>`).join("");
-  h += `<section class="card"><div class="head"><h3>Когда и сколько</h3></div><div class="form setform" id="ai-set">
+  const schedule = `<div class="head"><h3>Расписание и лимиты</h3></div><div class="form setform" id="ai-set">
     <label class="chk"><span class="row" style="gap:12px;flex-wrap:nowrap"><input type="checkbox" id="ai-daily" ${st.ai_daily ? "checked" : ""}><span>Отчёт каждый день</span></span>
       <span class="sm dim">Короткий обход всего каскада.</span></label>
     <label>Во сколько<select id="ai-hour">${hours}</select></label>
@@ -2784,25 +2843,24 @@ function renderAi() {
     <label>Потолок трат в месяц, $<input id="ai-month" type="number" min="0.5" max="200" step="0.5" value="${esc(st.ai_month_usd)}"></label>
     <label>Потолок за один прогон, $<input id="ai-runusd" type="number" min="0.05" max="5" step="0.05" value="${esc(st.ai_run_usd)}"></label>
     <label>Шагов за прогон, не больше<input id="ai-steps" type="number" min="4" max="30" step="1" value="${esc(st.ai_steps)}"></label>
-    <label class="wide">HTTP(S)-прокси для Anthropic
-      <input id="ai-proxy" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" class="mono" placeholder="${A.proxy ? "Прокси уже сохранён — введите новый для замены" : "http://user:password@host:port"}">
-      <span class="sm dim">Необязательно. Поддерживаются HTTP и HTTPS-прокси (не SOCKS). Адрес, логин и пароль хранятся в Диспетчере учётных данных Windows. Спецсимволы в логине/пароле нужно URL-кодировать. Пустое поле не меняет текущую настройку.</span>
-    </label>
-    <div class="row" style="gap:8px"><button class="btn primary" data-act="ai-save">Сохранить</button>${A.proxy ? '<button class="btn" data-act="ai-proxy-clear">Отключить прокси</button><span class="sm dim">Прокси настроен</span>' : '<span class="sm dim">Прокси не настроен</span>'}</div></div></section>`;
-  // ключ
-  h += `<section class="card"><div class="head"><h3>Ключ API</h3><span class="sm muted">Anthropic, оплата по факту</span></div>
-    <div style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:12px">
-    <span class="sm">Ключ создаётся на <a href="https://console.anthropic.com" target="_blank" rel="noopener noreferrer">console.anthropic.com</a> → <b>API Keys</b> (это не подписка claude.ai, а отдельный счёт).
-      Там же в <b>Limits</b> поставь месячный потолок. Ключ хранится в Диспетчере учётных данных Windows; запросы идут к api.anthropic.com напрямую или через прокси, если он задан ниже.
-      В модель уходит только то, что видит агент: адреса заменены на имена серверов, ключи и UUID вырезаны.</span>
-    <span class="sm">${A.key ? '<b style="color:var(--ok)">Ключ сохранён.</b>' : '<span class="dim">Ключа нет.</span>'}</span>
-    ${REMOTE ? `<span class="sm dim">Ключ меняется только на домашнем компьютере.</span>` : `<div class="row" style="gap:8px"><input id="ai-key" type="password" autocomplete="off" spellcheck="false" class="mono" style="flex:1;min-width:220px"
-      placeholder="${A.key ? "новый ключ, если хочешь заменить" : "sk-ant-…"}" aria-label="Ключ API Anthropic">
-      <button class="btn primary" data-act="ai-key">Сохранить ключ</button>${A.key ? '<button class="btn" data-act="ai-key-clear">Удалить ключ</button>' : ""}</div>`}
-    </div></section>`;
-  const keep = document.activeElement && document.activeElement.id;
-  if (keep && /^ai-(key|month|runusd|steps|proxy|q)$/.test(keep)) return;     // не перерисовывать, пока вводят
-  $("#main").innerHTML = h;
+    <div class="row wide"><button class="btn primary" data-act="ai-save">Сохранить расписание и лимиты</button></div></div>`;
+  const key = `
+      <div class="row"><strong>Ключ API</strong>${A.key ? '<span class="pill ok">Сохранён</span>' : '<span class="sm dim">Ключа нет</span>'}</div>
+      ${REMOTE ? '<span class="sm dim">Ключ меняется на домашнем компьютере.</span>' : `
+        <input id="ai-key" type="password" autocomplete="off" spellcheck="false" class="mono"
+          placeholder="${A.key ? "Новый ключ для замены" : "sk-ant-…"}" aria-label="Ключ API Anthropic">
+        <div class="row"><button class="btn primary" data-act="ai-key">Сохранить ключ</button>
+          ${A.key ? '<button class="btn" data-act="ai-key-clear">Удалить ключ</button>' : ""}</div>`}
+      <span class="sm dim">Ключ создаётся в <a href="https://console.anthropic.com" target="_blank" rel="noopener noreferrer">Anthropic Console</a>,
+        а хранится в Диспетчере учётных данных Windows. API оплачивается отдельно от подписки Claude. Перед отправкой панель фильтрует адреса и секреты в диагностике.</span>`;
+  const proxy = `
+        <label for="ai-proxy">HTTP(S)-прокси для API</label>
+        <input id="ai-proxy" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" class="mono"
+          placeholder="${A.proxy ? "Прокси сохранён" : "http://host:port"}">
+        <div class="row"><button class="btn sm" data-act="ai-proxy-save">Сохранить прокси</button>
+          ${A.proxy ? '<button class="btn sm" data-act="ai-proxy-clear">Отключить прокси</button>' : ""}</div>
+        <span class="sm dim">Прокси необязателен. Спецсимволы в логине и пароле нужно URL-кодировать.</span>`;
+  renderAiPanels({ work, key, proxy, schedule, access });
   if (AIV.open && !AIV.rep[AIV.open]) aiFetch(AIV.open);
 }
 async function aiFetch(id) {
@@ -2817,6 +2875,7 @@ function aiStep(x) {
   return `${what} <span class="dim">${x.ok ? "" : "— отказ/ошибка"}${x.ms != null ? " " + (x.ms / 1000).toFixed(1).replace(".", ",") + " с" : ""}</span>`;
 }
 async function aiAct(a, b) {
+  if (a === "ai-tab") { selectAiTab(b.dataset.tab, true); return; }
   if (a === "ai-run") {
     const r = await api("/api/ai", { action: "run", model: ($("#ai-model") || {}).value, question: AIV.q.trim(), servers: AIV.sel });
     if (r.error) toast(r.error, "bad"); S = await api("/api/state"); renderAi(); schedule(1500); return;
@@ -2840,19 +2899,27 @@ async function aiAct(a, b) {
   if (a === "ai-del") { if (!confirm("Удалить этот отчёт?")) return; await api("/api/ai", { action: "delete", id: +b.dataset.id }); delete AIV.rep[+b.dataset.id]; AIV.open = null; S = await api("/api/state"); renderAi(); return; }
   if (a === "ai-save") {
     const r = await api("/api/ai", { action: "settings", ai_daily: $("#ai-daily").checked, ai_hour: +$("#ai-hour").value, ai_alarm: $("#ai-alarm").checked,
-      ai_model_daily: $("#ai-m-daily").value, ai_model_alarm: $("#ai-m-alarm").value, ai_month_usd: $("#ai-month").value, ai_run_usd: $("#ai-runusd").value, ai_steps: $("#ai-steps").value,
-      ai_proxy: $("#ai-proxy").value });
-    toast(r.error || "Сохранено", r.error ? "bad" : "ok"); S = await api("/api/state"); renderAi(); return;
+      ai_model_daily: $("#ai-m-daily").value, ai_model_alarm: $("#ai-m-alarm").value,
+      ai_month_usd: $("#ai-month").value, ai_run_usd: $("#ai-runusd").value, ai_steps: $("#ai-steps").value });
+    toast(r.error || "Расписание и лимиты сохранены", r.error ? "bad" : "ok"); S = await api("/api/state"); renderAi(); return;
   }
-  if (a === "ai-proxy-clear") {
-    if (!confirm("Отключить сохранённый прокси? Следующие запросы пойдут напрямую (или через системный прокси Windows).")) return;
-    const r = await api("/api/ai", { action: "settings", ai_proxy_clear: true });
-    toast(r.error || "Прокси отключён", r.error ? "bad" : "ok"); S = await api("/api/state"); renderAi(); return;
+  if (a === "ai-proxy-save" || a === "ai-proxy-clear") {
+    const clear = a === "ai-proxy-clear", field = $("#ai-proxy"), entered = field.value;
+    if (clear && !confirm("Отключить сохранённый прокси? Следующие запросы пойдут напрямую или через системный прокси.")) return;
+    if (!clear && !entered.trim()) { toast("Укажите адрес прокси", "bad"); return; }
+    const r = await api("/api/ai", { action: "settings", ...(clear ? { ai_proxy_clear: true } : { ai_proxy: entered }) });
+    toast(r.error || (clear ? "Прокси отключён" : "Прокси сохранён"), r.error ? "bad" : "ok");
+    if (!r.error) { if (field.value === entered) field.value = ""; S = await api("/api/state"); renderAi(); }
+    return;
   }
   if (a === "ai-key" || a === "ai-key-clear") {
     if (a === "ai-key-clear" && !confirm("Удалить ключ API из панели?")) return;
-    const r = await api("/api/ai", a === "ai-key" ? { action: "key", key: $("#ai-key").value } : { action: "clearkey" });
-    toast(r.error || r.msg, r.error ? "bad" : "ok"); if (!r.error) { S = await api("/api/state"); renderAi(); } return;
+    const field = $("#ai-key"), entered = field.value;
+    if (a === "ai-key" && !entered.trim()) { toast("Введите ключ API", "bad"); return; }
+    const r = await api("/api/ai", a === "ai-key" ? { action: "key", key: entered } : { action: "clearkey" });
+    toast(r.error || r.msg, r.error ? "bad" : "ok");
+    if (!r.error) { if (field.value === entered) field.value = ""; S = await api("/api/state"); renderAi(); }
+    return;
   }
   if (a === "ai-ro" || a === "ai-ro-rm") {
     const sv = S.servers.find((x) => x.id === b.dataset.id);
@@ -3003,6 +3070,16 @@ document.addEventListener("change", (e) => {
   AIV.sel = [...document.querySelectorAll(".ai-srv:checked")].map((x) => x.value); renderAi();
 });
 document.addEventListener("toggle", (e) => { if (e.target.id === "ai-ask") AIV.askOpen = e.target.open; }, true);
+document.addEventListener("keydown", (e) => {
+  const tab = e.target.closest("#ai-tabs [role=tab]");
+  if (!tab) return;
+  const tabs = [...tab.parentElement.children], index = tabs.indexOf(tab);
+  const next = { ArrowLeft: (index + tabs.length - 1) % tabs.length, ArrowRight: (index + 1) % tabs.length,
+    Home: 0, End: tabs.length - 1 }[e.key];
+  if (next === undefined) return;
+  e.preventDefault();
+  selectAiTab(tabs[next].dataset.tab, true);
+});
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "mp-q" && !e.isComposing && e.keyCode !== 229) mapTraceRun(); });
 document.addEventListener("change", (e) => {
   const dg = e.target.dataset || {};
@@ -3983,7 +4060,7 @@ document.addEventListener("click", async (ev) => {
   if (a === "map-reset") { delete MAP.pos[MAP.view]; mapSave(); MAP.fit = true; MAP.user = false; renderAwg(); return; }
   if (a === "proto-test") { protoTest(b.dataset.id || ""); return; }
   if (a === "proto-inv") { const i = b.dataset.id; if (AWG.invOpen.has(i)) AWG.invOpen.delete(i); else AWG.invOpen.add(i); renderAwg(); return; }
-  if (a === "proto-ask") { AIV.q = b.dataset.q; AIV.sel = [b.dataset.id]; AIV.askOpen = true; location.hash = "#/ai"; return; }
+  if (a === "proto-ask") { AIV.q = b.dataset.q; AIV.sel = [b.dataset.id]; AIV.askOpen = true; AIV.tab = "work"; location.hash = "#/ai"; return; }
   if (a === "awg-mimic" || a === "awg-mimic-off") { const sel = document.querySelector(`[data-mimic-sel="${b.dataset.id}:${b.dataset.iface}"]`);
     awgMimic(b.dataset.id, b.dataset.iface, a === "awg-mimic" ? (sel ? sel.value : "quic") : ""); return; }
   if (a === "awg-conf") { const x = AWG.idx[b.dataset.k]; if (!x) return; $("#awg-title").textContent = x.title; $("#awg-body").textContent = x.conf; showModal("#awg-modal"); return; }
