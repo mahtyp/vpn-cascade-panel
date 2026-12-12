@@ -28,8 +28,8 @@ def check_analytics_tabs(page):
     page.keyboard.press("Home")
     expect(work).to_be_focused()
     settings.click()
-    expect(page.get_by_role("heading", name="Подключение Claude")).to_be_visible()
-    expect(page.get_by_role("heading", name="Расписание и лимиты")).to_be_visible()
+    expect(page.get_by_role("heading", name="Подключение", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Расходы и расписание")).to_be_visible()
     expect(page.locator("#ai-key")).to_be_visible()
     limit = page.locator("#ai-month")
     limit.fill("7")
@@ -39,6 +39,7 @@ def check_analytics_tabs(page):
     settings.click()
     expect(limit).to_have_value("7")
     # Имитируем ответ после сохранения расписания, не меняя настройки на диске.
+    page.locator(".ai-connection-extra").evaluate("el => el.open = true")
     proxy = page.locator("#ai-proxy")
     proxy.fill(BASE)
     proxy.blur()

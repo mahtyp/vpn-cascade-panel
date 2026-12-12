@@ -54,7 +54,7 @@ def main():
         route(page, "ai", "Аналитика")
         page.get_by_role("tab", name="ИИ и расходы").click()
         expect(page.locator("#ai-key")).to_be_visible()
-        expect(page.get_by_role("heading", name="Расписание и лимиты")).to_be_visible()
+        expect(page.get_by_role("heading", name="Расходы и расписание")).to_be_visible()
         page.mouse.move(0, 0)
         save(page, "analytics", full=True)
         if errors:

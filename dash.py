@@ -999,6 +999,8 @@ class Dash:
         """«Аналитика»: запуск агента, отчёты, настройки, ключ API, доступ «только чтение» на серверах."""
         a = body.get("action")
         try:
+            if a in ("run", "profile_probe") and "profile_id" in body and body["profile_id"] != self.ai.profiles.active_id():
+                return {"error": "активный ИИ-профиль изменился — обновите страницу перед запуском"}
             if a == "run":
                 sv = body.get("servers") or []
                 self.ai.start("manual", body.get("model"), str(body.get("question") or ""),
@@ -1011,11 +1013,45 @@ class Dash:
                 self.ai.delete(body.get("id") or 0)
                 return {"ok": True}
             if a == "settings":
+                # Через удалённый порт нельзя подменить адрес прокси, пароль
+                # прокси или менять хранилище ключей через общие настройки.
+                if not home and (body.get("ai_proxy_clear") or str(body.get("ai_proxy") or "").strip()):
+                    return {"error": "прокси ИИ можно менять только на домашнем локальном порту"}
+                if not home and "auto_enabled" in body:
+                    return {"error": "разрешить автозапуски профиля можно только на домашнем компьютере"}
                 self.ai.save_settings(body)
+                return {"ok": True}
+            if a == "profile_probe":
+                if not home:
+                    return {"error": "проверять ИИ-API разрешено только с домашнего локального порта"}
+                return self.ai.check_connection(body.get("model"))
+            if a == "profile_price":
+                if not home:
+                    return {"error": "редактировать тарифы разрешено только на домашнем компьютере"}
+                self.ai.profiles.set_model_pricing(str(body.get("id")), body.get("model"), body)
+                return {"ok": True}
+            if a in ("profile_create", "profile_select", "profile_rename", "profile_delete", "profile_config"):
+                if not home:
+                    return {"error": "изменять ИИ-подключения разрешено только на домашнем локальном порту панели"}
+                if a == "profile_create":
+                    pid = self.ai.profiles.create(body.get("name"), body.get("preset", "anthropic"))
+                    return {"ok": True, "id": pid}
+                if a == "profile_select":
+                    self.ai.select_profile(body.get("id"))
+                    return {"ok": True}
+                if a == "profile_rename":
+                    self.ai.profiles.rename(str(body.get("id")), body.get("name"))
+                    return {"ok": True}
+                if a == "profile_delete":
+                    self.ai.delete_profile(body.get("id"))
+                    return {"ok": True}
+                self.ai.configure_profile(body.get("id"), body)
                 return {"ok": True}
             if a in ("key", "clearkey"):
                 if not home:
                     return {"error": "ключ API меняется только на домашнем компьютере"}
+                if "profile_id" in body and body["profile_id"] != self.ai.profiles.active_id():
+                    return {"error": "активный ИИ-профиль изменился — откройте его настройки заново"}
                 where = self.ai.set_key("" if a == "clearkey" else body.get("key"))
                 return {"ok": True, "msg": "Ключ удалён." if a == "clearkey" else
                         "Ключ сохранён." + ("" if where == "keyring" else " Хранилища паролей нет — ключ забудется после перезапуска панели.")}
@@ -3886,6 +3922,15 @@ class RemoteHandler(Handler):
 
 def main():
     global D
+    # Windows CI/служебный запуск может унаследовать stdout с кодировкой
+    # cp1252/ASCII вместо русской. Не падать на строках статуса/ошибок.
+    # Поддерживаемые символы сохраняются, остальные выводятся как \uNNNN.
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="backslashreplace")
+            except (OSError, ValueError, TypeError):
+                pass
     args = sys.argv[1:]
     if "--launch" in args:                    # из start.bat: уйти в трей и закрыть окно
         import tray

@@ -1,4 +1,4 @@
-"""«Аналитика»: ИИ-агент (Claude через API) смотрит каскад сам и пишет отчёт.
+"""«Аналитика»: ИИ-агент через API выбранного профиля смотрит каскад сам и пишет отчёт.
 
 Агент видит то, что видит панель (статусы, каналы, сквозные проверки, схема входов, журнал), и сам добирает
 подробности проверками на серверах под пользователем vpn-ro (readonly.py, server-scripts/vpn-dash-ro.py) —
@@ -6,10 +6,11 @@
 на имена серверов, UUID и ключей — на «[скрыто]». Ключ API — только в keyring.
 
 Запуск: кнопкой, раз в сутки по расписанию, при тревоге (overall стал красным). Отчёты — в history.db (reports).
-Лимиты: шагов за прогон, денег за прогон и за месяц (по ценам ниже, по факту usage из ответов API).
+Лимиты: шагов за прогон, денег за прогон и за месяц (по тарифу модели и статистике из API).
 На стенде ключ «stand» — заглушка модели (сценарий из нескольких шагов), без интернета.
 """
 import json
+import math
 import os
 import re
 import sqlite3
@@ -20,9 +21,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-API = "https://api.anthropic.com/v1/messages"
-KR_KEY = "_anthropic_key"
-KR_PROXY = "_anthropic_proxy"
+from ai_profiles import ProfileManager, MODEL_FIELDS, model_name, endpoint
+from ai_protocols import request_payload, normalized_response
+
 MODELS = {      # $ за миллион токенов: вход, выход, чтение кэша, запись кэша (5 мин); у Haiku 5.5 выше 100 тыс. токенов — ×5
     "claude-haiku-5-5": {"name": "Haiku 5.5", "in": 0.10, "out": 0.50, "cr": 0.01, "cw": 0.125, "long": 100000},
     "claude-sonnet-5-5": {"name": "Sonnet 5.5", "in": 2.0, "out": 10.0, "cr": 0.20, "cw": 2.50},
@@ -102,38 +103,48 @@ class Analyst:
         if "question" not in cols:          # свой вопрос и серверы, на которые он (добавлено позже — старые базы дополняем)
             self.db.execute("alter table reports add column question text")
             self.db.execute("alter table reports add column scope text")
+        if "profile_id" not in cols:
+            self.db.execute("alter table reports add column profile_id text")
         self.db.commit()
         self.run = None             # идущий прогон: {at, trigger, model, steps: [...], cost}
         self.last_daily = ""        # «ГГГГ-ММ-ДД» — ежедневный уже был
         self.last_alarm = 0
         self.prev_level = None
         self._key_set = None
+        self.probe_lock = threading.Lock()
+        self.testing = False
+        self.profiles = ProfileManager(self.d.cfg, DEFAULTS, lambda: bool(self.run) or self.testing)
 
     # ---------------------------------------------------------------- настройки и ключ
     def st(self, k):
+        if k in MODEL_FIELDS:
+            return self.profiles.model(k)
         return self.d.cfg.settings.get(k, DEFAULTS[k])
 
     def key(self):
-        return self.d.cfg.get_pw(KR_KEY)
+        return self.profiles.secret("key")
 
     def has_key(self):
         if self._key_set is None:
-            self._key_set = bool(self.key())
+            self._key_set = bool(self.key()) or self.profiles.accepts_no_key()
         return self._key_set
 
     def set_key(self, key):
         key = str(key or "").strip()
-        if key and key != "stand" and not re.match(r"^sk-ant-[A-Za-z0-9_-]{20,300}$", key):
+        if key and (len(key) > 8192 or re.search(r"[\r\n\x00]", key)):
+            raise ValueError("ключ API слишком длинный или содержит переносы строк")
+        if self.profiles.active_id() == "anthropic" and key and key != "stand" and not re.match(r"^sk-ant-[A-Za-z0-9_-]{20,300}$", key):
             raise ValueError("это не похоже на ключ API Anthropic: он начинается с sk-ant-")
-        where = self.d.cfg.set_pw(KR_KEY, key)
-        self._key_set = bool(key)
+        where = self.profiles.set_secret("key", key)
+        self._key_set = bool(key) or self.profiles.accepts_no_key()
         return where
 
     def proxy(self):
         """Адрес прокси хранится отдельно от обычных настроек — в keyring."""
-        return self.d.cfg.get_pw(KR_PROXY) or ""
+        return self.profiles.secret("proxy")
 
-    def set_proxy(self, proxy):
+    @staticmethod
+    def _checked_proxy(proxy):
         proxy = str(proxy or "").strip()
         if not proxy:
             raise ValueError("укажите адрес HTTP(S)-прокси")
@@ -149,30 +160,111 @@ class Analyst:
             _ = parts.port  # проверяет, что номер порта корректен
         except ValueError:
             raise ValueError("нужен адрес HTTP(S)-прокси вида http://host:port или http://user:pass@host:port")
-        return self.d.cfg.set_pw(KR_PROXY, proxy)
+        return proxy
+
+    def set_proxy(self, proxy):
+        return self.profiles.set_secret("proxy", self._checked_proxy(proxy))
 
     def clear_proxy(self):
-        return self.d.cfg.set_pw(KR_PROXY, "")
+        return self.profiles.set_secret("proxy", "")
+
+    def select_profile(self, pid):
+        self.profiles.select(str(pid))
+        self._key_set = None
+
+    def delete_profile(self, pid):
+        self.profiles.delete(str(pid))
+        self._key_set = None
+
+    def configure_profile(self, pid, values):
+        self.profiles.configure(str(pid), values)
+        self._key_set = None
+
+    def price_known(self, model=None):
+        m = model if model is not None else self.st("ai_model_manual")
+        return bool(self.profiles.pricing_for(m) is not None or (
+            self.profiles.active_id() == "anthropic" and self.profiles.format() == "anthropic" and m in MODELS))
+
+    @staticmethod
+    def usage_cost(fmt, model, pricing, usage, use_builtin=False):
+        # Не считаем отсутствующую статистику «нулевой стоимостью».
+        if fmt != "anthropic" and not usage.get("_reported", False):
+            return None
+        if fmt == "anthropic" and not (
+                "input_tokens" in usage and "output_tokens" in usage):
+            return None
+        if pricing is not None:
+            tin = usage.get("input_tokens") or 0
+            tout = usage.get("output_tokens") or 0
+            if fmt == "anthropic":
+                cr = usage.get("cache_read_input_tokens") or 0
+                cw = usage.get("cache_creation_input_tokens") or 0
+                # Стоимость создания кэша выше стандартной. Нет отдельного
+                # введённого тарифа записи кэша — не выдаём неверную сумму.
+                if cw and "cache_write" not in pricing:
+                    return None
+                return (tin * pricing["input"] +
+                        cr * pricing.get("cached", pricing["input"]) +
+                        cw * pricing.get("cache_write", pricing["input"]) +
+                        tout * pricing["output"]) / 1e6
+            cache = min(tin, usage.get("cached_input_tokens") or 0)
+            return ((tin - cache) * pricing["input"] + cache * pricing.get("cached", pricing["input"]) +
+                    tout * pricing["output"]) / 1e6
+        if use_builtin and fmt == "anthropic" and model in MODELS:
+            return cost(model, usage)
+        return None
+
+    def check_connection(self, model=None):
+        """Ручная трёхшаговая проба. Никогда не вызывает инструменты VPN."""
+        if not self.probe_lock.acquire(blocking=False):
+            raise ValueError("проверка подключения уже выполняется")
+        try:
+            if self.run:
+                raise ValueError("агент занят анализом — проверка сейчас недоступна")
+            if self.testing:
+                raise ValueError("проверка уже выполняется")
+            chosen = str(model or "").strip() or self.st("ai_model_manual")
+            model_name(chosen)
+            if self.profiles.active_id() == "anthropic" and chosen not in MODELS:
+                raise ValueError("для исходного Claude выберите модель из списка")
+            self.testing = True
+            try:
+                from ai_diagnostics import probe
+                return probe(self, chosen)
+            finally:
+                self.testing = False
+        finally:
+            self.probe_lock.release()
 
     def save_settings(self, body):
-        st = self.d.cfg.settings
+        """Проверить все входные данные до изменения настроек и секретов."""
+        self.profiles._can_change()
+        if "profile_id" in body and body["profile_id"] != self.profiles.active_id():
+            raise ValueError("активный ИИ-профиль изменился — откройте его настройки заново")
+        patch = {}
         for k in ("ai_daily", "ai_alarm"):
             if k in body:
-                st[k] = bool(body[k])
+                patch[k] = bool(body[k])
         for k, lo, hi in (("ai_hour", 0, 23), ("ai_steps", 4, 30)):
             if k in body:
-                st[k] = max(lo, min(hi, int(body[k])))
+                patch[k] = max(lo, min(hi, int(body[k])))
         for k, lo, hi in (("ai_month_usd", 0.5, 200), ("ai_run_usd", 0.05, 5)):
             if k in body:
-                st[k] = round(max(lo, min(hi, float(str(body[k]).replace(",", ".")))), 2)
-        for k in ("ai_model_daily", "ai_model_alarm", "ai_model_manual"):
-            if k in body and body[k] in MODELS:
-                st[k] = body[k]
-        # Пустое поле означает «не менять»; отключение — отдельным явным действием.
+                val = float(str(body[k]).replace(",", "."))
+                if not math.isfinite(val):
+                    raise ValueError("денежный лимит должен быть конечным числом")
+                patch[k] = round(max(lo, min(hi, val)), 2)
+        proxy = None
+        if not body.get("ai_proxy_clear") and str(body.get("ai_proxy") or "").strip():
+            proxy = self._checked_proxy(body["ai_proxy"])
+        # Проверка моделей должна выполниться до применения числовых/булевых
+        # настроек. Если она не пройдёт, никаких частичных изменений нет.
+        self.profiles.save_models(body, MODELS)
         if body.get("ai_proxy_clear"):
             self.clear_proxy()
-        elif "ai_proxy" in body and str(body.get("ai_proxy") or "").strip():
-            self.set_proxy(body["ai_proxy"])
+        elif proxy is not None:
+            self.set_proxy(proxy)
+        self.d.cfg.settings.update(patch)
         self.d.cfg.save()
 
     # ---------------------------------------------------------------- история
@@ -183,22 +275,32 @@ class Analyst:
             v = self.db.execute("select coalesce(sum(cost),0) from reports where at>=?", (start,)).fetchone()[0]
         return round(v + ((self.run or {}).get("cost") or 0), 4)
 
+    def month_has_unknown_costs(self):
+        """Не показывать известную часть расходов как точный месячный итог."""
+        t = time.localtime()
+        start = time.mktime((t.tm_year, t.tm_mon, 1, 0, 0, 0, 0, 0, -1))
+        with self.lock:
+            unknown = self.db.execute(
+                "select 1 from reports where at>=? and cost is null limit 1", (start,)).fetchone()
+        return bool(unknown) or bool(self.run and self.run.get("cost") is None)
+
     def list(self, n=40):
         with self.lock:
-            rows = self.db.execute("select id, at, trigger, model, level, summary, cost, err, secs, question from reports "
+            rows = self.db.execute("select id, at, trigger, model, level, summary, cost, err, secs, question, profile_id from reports "
                                    "order by at desc limit ?", (n,)).fetchall()
         return [{"id": r[0], "at": r[1], "trigger": r[2], "model": r[3], "level": r[4], "summary": r[5],
-                 "cost": r[6], "err": r[7], "secs": r[8], "question": (r[9] or "")[:160]} for r in rows]
+                 "cost": r[6], "err": r[7], "secs": r[8], "question": (r[9] or "")[:160],
+                 "profile": r[10] or "anthropic"} for r in rows]
 
     def get(self, rid):
         with self.lock:
-            r = self.db.execute("select id, at, trigger, model, level, summary, body, steps, tok_in, tok_out, cost, err, secs, question, scope "
+            r = self.db.execute("select id, at, trigger, model, level, summary, body, steps, tok_in, tok_out, cost, err, secs, question, scope, profile_id "
                                 "from reports where id=?", (int(rid),)).fetchone()
         if not r:
             return None
         return {"id": r[0], "at": r[1], "trigger": r[2], "model": r[3], "level": r[4], "summary": r[5], "body": r[6],
                 "steps": json.loads(r[7] or "[]"), "tok_in": r[8], "tok_out": r[9], "cost": r[10], "err": r[11], "secs": r[12],
-                "question": r[13] or "", "scope": json.loads(r[14] or "[]")}
+                "question": r[13] or "", "scope": json.loads(r[14] or "[]"), "profile": r[15] or "anthropic"}
 
     def delete(self, rid):
         with self.lock:
@@ -208,8 +310,11 @@ class Analyst:
     def state(self):
         r = self.run
         return {"key": self.has_key(), "proxy": bool(self.proxy()),
-                "run": r and {k: r.get(k) for k in ("at", "trigger", "model", "steps", "cost", "question", "scope")},
-                "month": self.month_spent(), "list": self.list(),
+                "profiles": self.profiles.public_state(), "active_profile": self.profiles.active_id(),
+                "price_known": self.price_known(), "format": self.profiles.format(),
+                "run": r and {k: r.get(k) for k in ("at", "trigger", "model", "profile", "steps", "cost", "question", "scope")},
+                "month": self.month_spent(), "month_unknown": self.month_has_unknown_costs(),
+                "list": self.list(),
                 "settings": {k: self.st(k) for k in DEFAULTS}, "models": {k: v["name"] for k, v in MODELS.items()}}
 
     # ---------------------------------------------------------------- запуск
@@ -222,32 +327,44 @@ class Analyst:
         scope = [x for x in (servers or []) if x in ids]
         if servers and not scope:
             raise ValueError("таких серверов нет")
-        if self.run:
-            raise ValueError("агент уже работает — дождитесь отчёта")
+        if self.run or self.testing:
+            raise ValueError("ИИ занят анализом или проверкой подключения")
         if not self.has_key():
-            raise ValueError("нет ключа API — добавьте его на вкладке «ИИ и расходы»")
-        model = model if model in MODELS else self.st({"daily": "ai_model_daily", "alarm": "ai_model_alarm"}.get(trigger, "ai_model_manual"))
-        if self.month_spent() >= float(self.st("ai_month_usd")):
-            raise ValueError("месячный лимит ($%s) исчерпан — изменить его можно на вкладке «ИИ и расходы»" % self.st("ai_month_usd"))
-        self.run = {"at": time.time(), "trigger": trigger, "model": model, "steps": [], "cost": 0.0, "question": question,
+            raise ValueError("добавьте ключ для активного профиля на вкладке «ИИ и расходы»")
+        fmt = self.profiles.format()
+        model = str(model or "").strip() or self.st({"daily": "ai_model_daily", "alarm": "ai_model_alarm"}.get(trigger, "ai_model_manual"))
+        if not model:
+            raise ValueError("укажите ID модели в настройках активного профиля")
+        if fmt == "anthropic" and self.profiles.active_id() == "anthropic" and model not in MODELS:
+            raise ValueError("для исходного Claude выберите модель из списка")
+        model_name(model)
+        price_known = self.price_known(model)
+        if trigger in ("daily", "alarm") and not price_known:
+            raise ValueError("автоматический запуск требует указать тарифы активной модели")
+        if price_known and self.month_spent() >= float(self.st("ai_month_usd")):
+            raise ValueError("месячный потолок трат ($%s) исчерпан — его можно изменить на вкладке «ИИ и расходы»" % self.st("ai_month_usd"))
+        self.run = {"at": time.time(), "trigger": trigger, "model": model, "profile": self.profiles.active_id(),
+                    "format": fmt, "pricing": self.profiles.pricing_for(model),
+                    "use_builtin": self.profiles.active_id() == "anthropic",
+                    "steps": [], "cost": 0.0 if price_known else None, "question": question,
                     "scope": [s["name"] for s in self.d.cfg.servers if s["id"] in scope], "scope_ids": scope}
         threading.Thread(target=self._go, daemon=True).start()
         return True
 
     def tick(self):
         """Из auto_loop: ежедневный отчёт в заданный час и разбор, когда общий уровень стал красным."""
-        if not self.has_key() or self.run:
+        if not self.profiles.auto_enabled() or not self.has_key() or self.run or self.testing:
             return
         lvl = self.d.overall()[0]
         prev, self.prev_level = self.prev_level, lvl
-        if self.st("ai_alarm") and lvl == "bad" and prev not in (None, "bad") and time.time() - self.last_alarm > 2 * 3600:
+        if self.st("ai_alarm") and self.price_known(self.st("ai_model_alarm")) and lvl == "bad" and prev not in (None, "bad") and time.time() - self.last_alarm > 2 * 3600:
             self.last_alarm = time.time()
             self._safe_start("alarm")
             return
         t = time.localtime()
         day = time.strftime("%Y-%m-%d", t)
         due = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, int(self.st("ai_hour")), 0, 0, 0, 0, -1))
-        if self.st("ai_daily") and time.time() >= due and self.last_daily != day:   # компьютер был выключен в это время — догоняем позже
+        if self.st("ai_daily") and self.price_known(self.st("ai_model_daily")) and time.time() >= due and self.last_daily != day:   # компьютер был выключен в это время — догоняем позже
             self.last_daily = day
             with self.lock:
                 done = self.db.execute("select 1 from reports where trigger='daily' and at>=?", (due,)).fetchone()
@@ -427,7 +544,7 @@ class Analyst:
             try:
                 return red(self.d.ro.run(srv, line, timeout=150), BIG_CHECKS.get(line.split()[0], TOOL_CHARS))
             except Exception as e:     # noqa: BLE001 — ошибку показываем модели как результат
-                return "не выполнилось: %s" % e
+                return red("не выполнилось: %s" % e)
         return "нет такого инструмента"
 
     def redactor(self):
@@ -460,56 +577,82 @@ class Analyst:
         return red
 
     # ---------------------------------------------------------------- API
-    def api(self, key, body):
-        if key == "stand":
+    def api(self, key, body, fmt=None, max_attempts=4, timeout=180):
+        fmt = fmt or self.profiles.format()
+        url = endpoint(self.profiles.active())
+        # Тестовый ключ стенда не должен подменять настоящий API-ответ
+        # стороннего Anthropic-совместимого провайдера.
+        if key == "stand" and fmt == "anthropic" and self.profiles.active_id() == "anthropic":
             return self.fake(body)
-        data = json.dumps(body).encode()
+        data = json.dumps(body).encode("utf-8")
         proxy = self.proxy()
-        opener = None
-        if proxy:
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                raise RuntimeError("API перенаправил запрос на другой адрес — для защиты ключа редирект отклонён")
+        try:
+            if proxy:
+                opener = urllib.request.build_opener(
+                    urllib.request.ProxyHandler({"http": proxy, "https": proxy}), NoRedirect())
+            elif self.profiles.accepts_no_key():
+                # Локальные Ollama/LM Studio не должны случайно идти через прокси из окружения.
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+            else:
+                opener = urllib.request.build_opener(NoRedirect())
+        except (TypeError, ValueError) as e:
+            raise RuntimeError("не удалось подготовить прокси: %s" % type(e).__name__) from e
+        headers = {"content-type": "application/json"}
+        if fmt == "anthropic":
+            headers.update({"anthropic-version": "2023-06-01"})
+            if key:
+                headers["x-api-key"] = key
+        elif key:
+            headers["authorization"] = "Bearer " + key
+        for attempt in range(max_attempts):
+            req = urllib.request.Request(url, data=data, method="POST", headers=headers)
             try:
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
-            except (TypeError, ValueError) as e:
-                raise RuntimeError("не удалось подготовить прокси: %s" % e)
-        for attempt in range(4):
-            req = urllib.request.Request(API, data=data, method="POST", headers={
-                "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
-            try:
-                # Без сохранённого прокси остаётся прежнее поведение urllib (включая системные proxy env).
-                opener_open = opener.open if opener else urllib.request.urlopen
-                with opener_open(req, timeout=180) as r:
-                    return json.loads(r.read().decode())
+                with opener.open(req, timeout=timeout) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
                 with e:
-                    txt = e.read().decode("utf-8", "replace")
+                    raw = e.read().decode("utf-8", "replace")
                 try:
-                    msg = json.loads(txt).get("error", {}).get("message") or txt
+                    parsed = json.loads(raw)
+                    message = parsed.get("error") or parsed.get("message") or raw
+                    msg = message.get("message", str(message)) if isinstance(message, dict) else str(message)
                 except ValueError:
-                    msg = txt
-                if e.code in (429, 500, 502, 503, 529) and attempt < 3:
+                    msg = raw
+                msg = self._safe_error(msg, key, proxy)
+                if e.code in (429, 500, 502, 503, 529) and attempt < max_attempts - 1:
                     time.sleep(5 * (attempt + 1) ** 2)
                     continue
-                raise RuntimeError({401: "ключ API не принят — проверьте, что скопирован целиком",
-                                    403: "Anthropic отказал в доступе: %s" % msg,
-                                    400: "запрос не принят: %s" % msg,
-                                    407: "прокси отклонил подключение — проверьте адрес и авторизацию",
-                                    429: "слишком часто или кончился баланс: %s" % msg}.get(e.code, "ответ API %s: %s" % (e.code, msg[:300])))
+                raise RuntimeError({
+                    401: "ключ API не принят — проверьте его",
+                    403: "API отказал в доступе: " + msg,
+                    400: "API не принял запрос: " + msg,
+                    407: "прокси отклонил соединение",
+                    429: "слишком часто или закончился баланс: " + msg,
+                }.get(e.code, "ответ API %s: %s" % (e.code, msg)))
             except (urllib.error.URLError, OSError) as e:
-                if attempt < 3:
+                if attempt < max_attempts - 1:
                     time.sleep(5)
                     continue
-                reason = str(getattr(e, "reason", None) or e)
-                if proxy:
-                    # Не допускаем попадания логина/пароля из URL прокси в журнал ошибки.
-                    try:
-                        parts = urllib.parse.urlsplit(proxy)
-                        for secret in (proxy, parts.netloc, parts.username, parts.password):
-                            if secret:
-                                reason = reason.replace(secret, "[скрыто]")
-                    except ValueError:
-                        reason = "ошибка соединения"
-                    raise RuntimeError("через настроенный прокси не удалось достучаться до api.anthropic.com: %s" % reason)
-                raise RuntimeError("до api.anthropic.com не достучаться: %s" % reason)
+                reason = self._safe_error(str(getattr(e, "reason", None) or e), key, proxy)
+                raise RuntimeError("не удалось соединиться с API выбранного профиля: %s" % reason)
+
+    @staticmethod
+    def _safe_error(message, key="", proxy=""):
+        result = str(message)
+        secrets = [key, proxy]
+        if proxy:
+            try:
+                parts = urllib.parse.urlsplit(proxy)
+                secrets.extend([parts.netloc, parts.username, parts.password])
+            except ValueError:
+                pass
+        for secret in secrets:
+            if secret:
+                result = result.replace(secret, "[скрыто]")
+        return result[:300]
 
     def fake(self, body):
         """Стенд: заглушка модели — обзор, две проверки на первом входе, отчёт."""
@@ -547,8 +690,11 @@ class Analyst:
         steps_max = int(self.st("ai_steps"))
         red = self.redactor()
         tools = self.tools()
-        tools[-1]["cache_control"] = {"type": "ephemeral"}
-        system = [{"type": "text", "text": SYSTEM.replace("{steps}", str(steps_max)), "cache_control": {"type": "ephemeral"}}]
+        fmt = r["format"]
+        if fmt == "anthropic":
+            tools[-1]["cache_control"] = {"type": "ephemeral"}
+        system_text = SYSTEM.replace("{steps}", str(steps_max))
+        system = [{"type": "text", "text": system_text, "cache_control": {"type": "ephemeral"}}]
         prev = None if r.get("question") else next((x for x in self.list(5) if x["trigger"] != "ask"), None)
         first = "Запуск %s, сейчас %s." % (TRIGGERS[r["trigger"]], time.strftime("%d.%m.%Y %H:%M"))
         if r.get("scope"):
@@ -565,24 +711,50 @@ class Analyst:
         report, err = None, None
         try:
             calls = 0
+            forced_attempts = 0
             while True:
-                limit = calls >= steps_max or r["cost"] >= float(self.st("ai_run_usd")) or \
-                    self.month_spent() >= float(self.st("ai_month_usd"))
-                body = {"model": r["model"], "max_tokens": 8000 if r.get("question") else 4000, "system": system, "tools": tools, "messages": msgs}
+                known = r["cost"] is not None
+                limit = calls >= steps_max or (known and (
+                    r["cost"] >= float(self.st("ai_run_usd")) or
+                    self.month_spent() >= float(self.st("ai_month_usd"))))
                 if limit:
-                    body["tool_choice"] = {"type": "tool", "name": "submit_report"}
-                    msgs[-1]["content"].append({"type": "text", "text": "Лимит шагов или трат исчерпан — подведи итог сейчас по тому, что уже видел."})
-                for m in msgs:          # кэш: последний блок последнего сообщения — граница кэша, прежние не нужны
-                    for b in m["content"]:
-                        b.pop("cache_control", None)
-                msgs[-1]["content"][-1]["cache_control"] = {"type": "ephemeral"}
-                resp = self.api(key, body)
+                    forced_attempts += 1
+                    if forced_attempts > 2:
+                        report = {"level": "warn", "summary": "лимит проверок исчерпан",
+                                  "body": "Агент не сформировал итог через submit_report. Проверь журнал шагов."}
+                        break
+                    msgs[-1]["content"].append({
+                        "type": "text", "text": "Лимит шагов или трат исчерпан — подведи итог сейчас по тому, что уже видел."})
+                if fmt == "anthropic":
+                    body = {"model": r["model"], "max_tokens": 8000 if r.get("question") else 4000,
+                            "system": system, "tools": tools, "messages": msgs}
+                    if limit:
+                        body["tool_choice"] = {"type": "tool", "name": "submit_report"}
+                    for m in msgs:     # Кэш Anthropic: только последняя граница.
+                        for b in m["content"]:
+                            b.pop("cache_control", None)
+                    msgs[-1]["content"][-1]["cache_control"] = {"type": "ephemeral"}
+                else:
+                    body = request_payload(fmt, r["model"], system_text, tools, msgs,
+                                           8000 if r.get("question") else 4000, final=limit)
+                resp = self.api(key, body, fmt)
+                if fmt != "anthropic":
+                    resp = normalized_response(fmt, resp)
                 u = resp.get("usage") or {}
-                tin += (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
+                tin += (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (
+                    u.get("cache_creation_input_tokens") or 0)
                 tout += u.get("output_tokens") or 0
-                r["cost"] += cost(r["model"], u)
+                added_cost = self.usage_cost(fmt, r["model"], r.get("pricing"), u,
+                                             use_builtin=r.get("use_builtin", False))
+                if added_cost is not None and r["cost"] is not None:
+                    r["cost"] += added_cost
+                elif added_cost is None:
+                    r["cost"] = None    # провайдер не сообщил usage — реальная стоимость неизвестна
                 content = resp.get("content") or []
-                msgs.append({"role": "assistant", "content": content})
+                assistant = {"role": "assistant", "content": content}
+                if fmt == "responses":
+                    assistant["_raw_items"] = resp.get("_raw_items") or []
+                msgs.append(assistant)
                 uses = [b for b in content if b.get("type") == "tool_use"]
                 sub = next((b for b in uses if b["name"] == "submit_report"), None)
                 if sub:
@@ -608,11 +780,13 @@ class Analyst:
                 traceback.print_exc()
         lvl = (report or {}).get("level") if (report or {}).get("level") in ("ok", "warn", "bad") else ("err" if err else "warn")
         with self.lock:
-            self.db.execute("insert into reports(at, trigger, model, level, summary, body, steps, tok_in, tok_out, cost, err, secs, question, scope) "
-                            "values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            self.db.execute("insert into reports(at, trigger, model, level, summary, body, steps, tok_in, tok_out, cost, err, secs, question, scope, profile_id) "
+                            "values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (r["at"], r["trigger"], r["model"], lvl, (report or {}).get("summary") or ("не получилось: %s" % err if err else ""),
-                             (report or {}).get("body") or "", json.dumps(r["steps"], ensure_ascii=False), tin, tout, round(r["cost"], 5), err,
-                             round(time.time() - t0, 1), r.get("question") or "", json.dumps(r.get("scope") or [], ensure_ascii=False)))
+                             (report or {}).get("body") or "", json.dumps(r["steps"], ensure_ascii=False), tin, tout,
+                             round(r["cost"], 5) if r["cost"] is not None else None, err,
+                             round(time.time() - t0, 1), r.get("question") or "", json.dumps(r.get("scope") or [], ensure_ascii=False),
+                             r.get("profile") or "anthropic"))
             self.db.execute("delete from reports where at < ?", (time.time() - 180 * 86400,))
             self.db.commit()
         self.run = None
