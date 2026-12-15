@@ -1013,12 +1013,16 @@ class Dash:
                 self.ai.delete(body.get("id") or 0)
                 return {"ok": True}
             if a == "settings":
-                # Через удалённый порт нельзя подменить адрес прокси, пароль
-                # прокси или менять хранилище ключей через общие настройки.
-                if not home and (body.get("ai_proxy_clear") or str(body.get("ai_proxy") or "").strip()):
-                    return {"error": "прокси ИИ можно менять только на домашнем локальном порту"}
-                if not home and "auto_enabled" in body:
-                    return {"error": "разрешить автозапуски профиля можно только на домашнем компьютере"}
+                if not home:
+                    allowed = {"action", "profile_id", "ai_model_manual", "ai_model_daily", "ai_model_alarm",
+                               "ai_daily", "ai_alarm", "ai_hour", "ai_steps", "ai_month_usd", "ai_run_usd"}
+                    if body.keys() - allowed:
+                        return {"error": "эти параметры ИИ можно менять только на домашнем компьютере"}
+                    if "ai_model_manual" in body:
+                        if not body.get("profile_id"):
+                            return {"error": "выберите активный ИИ-профиль"}
+                        if not str(body["ai_model_manual"] or "").strip():
+                            return {"error": "укажите ID модели для ручного запуска"}
                 self.ai.save_settings(body)
                 return {"ok": True}
             if a == "profile_probe":
@@ -1027,7 +1031,9 @@ class Dash:
                 return self.ai.check_connection(body.get("model"))
             if a == "profile_price":
                 if not home:
-                    return {"error": "редактировать тарифы разрешено только на домашнем компьютере"}
+                    allowed = {"action", "id", "model", "price_input", "price_output", "price_cached"}
+                    if body.keys() - allowed or not {"price_input", "price_output"} <= body.keys():
+                        return {"error": "передайте только тариф выбранной модели"}
                 self.ai.profiles.set_model_pricing(str(body.get("id")), body.get("model"), body)
                 return {"ok": True}
             if a in ("profile_create", "profile_select", "profile_rename", "profile_delete", "profile_config"):

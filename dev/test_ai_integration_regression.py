@@ -305,10 +305,58 @@ class RemoteRouteRegression(unittest.TestCase):
             result = self.route(self.fake, {"action": action, "profile_id": "previous"}, home=True)
             self.assertIn("профиль изменился", result["error"])
 
-    def test_remote_cannot_change_or_test_profiles(self):
-        for action in ("profile_create", "profile_select", "profile_delete", "profile_rename",
-                       "profile_config", "profile_price", "profile_probe", "key", "clearkey"):
+    def test_remote_model_and_price_are_isolated_from_connection_and_schedule(self):
+        cfg = FakeCfg()
+        panel = FakeDash(cfg)
+        with tempfile.TemporaryDirectory() as tmp:
+            panel.ai = Analyst(panel, Path(tmp) / "history.db")
+            try:
+                pm = panel.ai.profiles
+                pid = pm.create("Тест", "openai")
+                pm.select(pid)
+                pm.configure(pid, dict.fromkeys(("ai_model_manual", "ai_model_daily", "ai_model_alarm"), "old"))
+                # Профиль до перехода на индивидуальные цены.
+                pm.active().pop("model_pricing")
+                pm.active().update(pricing={"input": 1, "output": 2}, auto_enabled=True)
+                model = {"action": "settings", "profile_id": pid, "ai_model_manual": "new"}
+                price = {"action": "profile_price", "id": pid, "model": "new",
+                         "price_input": "3", "price_output": "5", "price_cached": "0,25"}
+                self.assertEqual(self.route(panel, model, home=False), {"ok": True})
+                self.assertEqual(pm.model("ai_model_manual"), "new")
+                self.assertIsNone(pm.pricing_for("new"))
+                self.assertEqual(self.route(panel, price, home=False), {"ok": True})
+                self.assertEqual(pm.pricing_for("new"), {"input": 3, "output": 5, "cached": .25})
+                self.assertEqual(pm.pricing_for("old"), {"input": 1, "output": 2})
+                self.assertEqual(pm.model("ai_model_daily"), "old")
+                self.assertEqual(pm.model("ai_model_alarm"), "old")
+                before = copy.deepcopy((cfg.settings, cfg.secrets, cfg.saved))
+                for bad in (dict(model, profile_id="anthropic"), dict(model, ai_model_manual="  "),
+                            dict(model, ai_model_manual="bad id"), dict(model, ai_model_daily="unpriced"),
+                            dict(price, id="anthropic"), dict(price, price_input="-1"),
+                            dict(price, model="unlisted"), dict(price, price_output="NaN"),
+                            dict(price, model="old", price_input="", price_output="", price_cached="")):
+                    with self.subTest(payload=bad):
+                        self.assertIn("error", self.route(panel, bad, home=False))
+                        self.assertEqual(before, (cfg.settings, cfg.secrets, cfg.saved))
+                panel.ai.testing = True
+                for request in (model, price):
+                    self.assertIn("error", self.route(panel, request, home=False))
+                self.assertEqual(before, (cfg.settings, cfg.secrets, cfg.saved))
+            finally:
+                panel.ai.db.close()
+
+    def test_remote_rejects_protected_fields_even_in_valid_saves(self):
+        for action in ("profile_config", "profile_select", "profile_create", "profile_rename",
+                       "profile_delete", "profile_probe", "key", "clearkey"):
             self.assertIn("error", self.route(self.fake, {"action": action}, home=False))
+        self.assertIn("error", self.route(self.fake, {"action": "profile_price"}, home=False))
+        for field in ("format", "base_url", "no_auth", "key", "ai_proxy", "ai_proxy_clear", "auto_enabled"):
+            for payload in ({"action": "settings", "profile_id": "test", "ai_model_manual": "new"},
+                            {"action": "profile_price", "id": "test", "model": "new",
+                             "price_input": "1", "price_output": "2"}):
+                with self.subTest(action=payload["action"], field=field):
+                    self.assertIn("error", self.route(self.fake, {**payload, field: True}, home=False))
+        self.assertEqual(self.writes, [])
 
     def test_remote_cannot_set_or_clear_anthropic_proxy(self):
         for payload in (

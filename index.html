@@ -2814,9 +2814,11 @@ function renderAi() {
   const activeProfile = profiles.find((p) => p.active) || {};
   const hasProfile = Boolean(activeProfile.id);
   const originalClaude = activeProfile.id === "anthropic";
-  const locked = run || AIV.probeBusy || REMOTE ? " disabled" : "";
+  const modelLocked = run || AIV.probeBusy ? " disabled" : "";
+  const locked = REMOTE ? " disabled" : modelLocked;
   const tariffModels = [...new Set(Object.values(activeProfile.models || {}).filter(Boolean))];
   const tariffModel = tariffModels.includes(AIV.priceModel) ? AIV.priceModel : (tariffModels[0] || "");
+  const priceLocked = tariffModel ? modelLocked : " disabled";
   const prices = ((activeProfile.model_pricing || {})[tariffModel] || {});
   const fmtOpts = [["anthropic","Anthropic Messages"],["responses","OpenAI Responses"],["chat","OpenAI-compatible Chat Completions"]];
   const types = [["anthropic","Anthropic / Claude"],["openai","OpenAI Responses"],["openai-chat","OpenAI Chat"],["openrouter","OpenRouter"],["gemini","Google Gemini"],["ollama","Ollama (локально)"],["lmstudio","LM Studio (локально)"],["custom","Мой API"]];
@@ -2849,7 +2851,7 @@ function renderAi() {
           <label>Формат API<select id="ai-format"${locked}>${fmtOpts.map(([id,label])=>`<option value="${id}" ${activeProfile.format===id?"selected":""}>${label}</option>`).join("")}</select></label>
           <label>Модель для ручного запуска
             <input id="ai-profile-model" type="text" class="mono" maxlength="160" value="${esc((activeProfile.models||{}).ai_model_manual||"")}"
-              spellcheck="false" autocapitalize="none" autocorrect="off" placeholder="ID модели"${locked}></label>
+              spellcheck="false" autocapitalize="none" autocorrect="off" placeholder="ID модели"${modelLocked}></label>
           <label class="ai-check"><input id="ai-no-auth" type="checkbox" ${activeProfile.no_auth?"checked":""}${locked}> API без ключа на localhost</label>
         </div>` : '<span class="sm muted">Anthropic Messages</span>'}
         <details class="ai-connection-extra"${keep("ai-connection-extra")}>
@@ -2868,10 +2870,10 @@ function renderAi() {
               ${A.proxy ? `<button type="button" class="btn sm" data-act="ai-proxy-clear"${locked}>Отключить прокси</button>` : ""}</div>`}
           </div>
         </details>
-        ${originalClaude ? "" : `<div class="row"><button type="button" class="btn primary" data-act="ai-profile-save"${locked}>Сохранить параметры подключения</button></div>`}
+        ${originalClaude ? "" : `<div class="row"><button type="button" class="btn primary" data-act="ai-profile-save"${modelLocked}>${REMOTE ? "Сохранить модель" : "Сохранить параметры подключения"}</button></div>`}
         <div class="ai-settings-group">
           <div class="row"><h4>Ключ API</h4>${activeProfile.key ? '<span class="pill ok">Сохранён</span>' : activeProfile.no_auth ? '<span class="pill">Без ключа</span>' : '<span class="sm dim">Ключа нет</span>'}</div>
-          ${REMOTE ? '<span class="sm dim">Ключ меняется на домашнем компьютере.</span>' : `<div class="ai-settings-fields">
+          ${REMOTE ? '<span class="sm dim">Ключ, формат API, адрес и прокси можно менять только на домашнем компьютере.</span>' : `<div class="ai-settings-fields">
             <input id="ai-key" type="password" autocomplete="off" spellcheck="false" class="mono"
               placeholder="${activeProfile.key ? "Новый ключ для замены" : originalClaude ? "sk-ant-…" : "API-ключ"}" aria-label="Ключ API активного профиля"${locked}>
             <div class="row"><button type="button" class="btn sm" data-act="ai-key"${locked}>Сохранить ключ</button>
@@ -2894,16 +2896,17 @@ function renderAi() {
       <section class="ai-settings-part" aria-labelledby="ai-costs-title">
         <h3 id="ai-costs-title">Расходы и расписание</h3>
         ${!originalClaude ? `<div class="ai-settings-fields">
+          ${REMOTE ? '<span class="sm muted">Чтобы добавить модель в список тарифов, сначала сохраните её в разделе «Подключение».</span>' : ""}
           <label>Модель для тарифа
-            <select id="ai-price-model"${locked || !tariffModel ? " disabled" : ""}>${tariffModels.length ?
+            <select id="ai-price-model"${priceLocked}>${tariffModels.length ?
               tariffModels.map(m=>`<option value="${esc(m)}" ${m===tariffModel?"selected":""}>${esc(m)}</option>`).join("") :
               '<option value="">Сначала сохраните модели</option>'}</select></label>
           <div class="ai-settings-fields ai-three">
-            <label>Входные, $ / 1 млн<input id="ai-price-in" type="number" step="0.01" min="0" max="1000" value="${prices.input??""}" placeholder="Неизвестно"${locked}></label>
-            <label>Выходные, $ / 1 млн<input id="ai-price-out" type="number" step="0.01" min="0" max="1000" value="${prices.output??""}" placeholder="Неизвестно"${locked}></label>
-            <label>Из кэша, $ / 1 млн<input id="ai-price-cached" type="number" step="0.01" min="0" max="1000" value="${prices.cached??""}" placeholder="Как входные"${locked}></label>
+            <label>Входные, $ / 1 млн<input id="ai-price-in" type="number" step="0.01" min="0" max="1000" value="${prices.input??""}" placeholder="Неизвестно"${priceLocked}></label>
+            <label>Выходные, $ / 1 млн<input id="ai-price-out" type="number" step="0.01" min="0" max="1000" value="${prices.output??""}" placeholder="Неизвестно"${priceLocked}></label>
+            <label>Из кэша, $ / 1 млн<input id="ai-price-cached" type="number" step="0.01" min="0" max="1000" value="${prices.cached??""}" placeholder="Как входные"${priceLocked}></label>
           </div>
-          <div class="row"><button type="button" class="btn sm" data-act="ai-price-save"${locked || !tariffModel?" disabled":""}>Сохранить тариф модели</button></div>
+          <div class="row"><button type="button" class="btn sm" data-act="ai-price-save"${priceLocked}>Сохранить тариф модели</button></div>
         </div>` : '<span class="sm muted">Для исходного Claude используются встроенные тарифы.</span>'}
         <div class="ai-settings-group">
           <h4>Автозапуски</h4>
@@ -3051,16 +3054,19 @@ async function aiAct(a, b) {
     if (!active) { toast("Нет активного ИИ-профиля", "bad"); return; }
     const draft = AIV.profileDrafts.get(active.id);
     const base_url = ($("#ai-base-url") || {}).value || "";
-    if (active.key && base_url.trim().replace(/\/$/, "") !== (active.base_url || "").trim().replace(/\/$/, "")) {
+    if (!REMOTE && active.key && base_url.trim().replace(/\/$/, "") !== (active.base_url || "").trim().replace(/\/$/, "")) {
       if (!confirm("URL API изменился. После сохранения данные панели и сохранённый ключ будут отправляться новому серверу. Продолжить?")) return;
     }
-    const r = await api("/api/ai", { action: "profile_config", id: active.id, format: ($("#ai-format") || {}).value,
-      base_url, ai_model_manual: $("#ai-profile-model").value, no_auth: $("#ai-no-auth").checked });
-    toast(r.error || "Параметры подключения сохранены", r.error ? "bad" : "ok");
+    const ai_model_manual = $("#ai-profile-model").value.trim();
+    const r = await api("/api/ai", REMOTE
+      ? { action: "settings", profile_id: active.id, ai_model_manual }
+      : { action: "profile_config", id: active.id, format: $("#ai-format").value,
+          base_url, ai_model_manual, no_auth: $("#ai-no-auth").checked });
+    toast(r.error || (REMOTE ? "Модель сохранена" : "Параметры подключения сохранены"), r.error ? "bad" : "ok");
     if (!r.error) {
       S = await api("/api/state");
       clearSavedAiDraft(active.id, draft, AI_CONNECTION_INPUTS);
-      AIV.priceModel = ""; AIV.probeResult = null; renderAi();
+      AIV.priceModel = ai_model_manual; AIV.probeResult = null; renderAi();
     }
     return;
   }

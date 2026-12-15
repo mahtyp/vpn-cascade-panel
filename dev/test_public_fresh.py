@@ -124,6 +124,7 @@ def main():
                 if state["boot"] != marker:
                     raise RuntimeError("На тестовом порту уже работает другая панель")
                 check_ai_browser()
+                subprocess.run([sys.executable, str(ROOT / "dev" / "test_ai_remote_browser.py")], check=True)
         finally:
             proc.terminate()
             try:

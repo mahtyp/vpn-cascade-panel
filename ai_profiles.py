@@ -178,9 +178,14 @@ class ProfileManager:
         if not changed and not save_automation:
             return
         self._can_change()
-        if save_automation and enabled:
-            self._require_auto_prices({**active.get("models", {}), **changed}, self._price_map(active))
+        prices = self._price_map(active)
+        if active["id"] != LEGACY_ID and (enabled if save_automation else active.get("auto_enabled")):
+            self._require_auto_prices({**active.get("models", {}), **changed}, prices)
         profile = next(p for p in self._ensure() if p["id"] == active["id"])
+        # Привязать старый общий тариф к прежним ID до замены модели.
+        if "pricing" in profile:
+            profile["model_pricing"] = prices
+            profile.pop("pricing")
         profile.setdefault("models", {}).update(changed)
         if profile["id"] == LEGACY_ID:
             self.cfg.settings.update(changed)
