@@ -23,6 +23,7 @@ from pathlib import Path, PurePosixPath
 import zapret as zapret_mod
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\r")
+DISK_WORKER = Path(__file__).with_name("disk_worker.py").read_text(encoding="utf-8")
 REMOTE = "/root/.vpn-dash-job"
 TAG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,19}$")
 TRANSLIT = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
@@ -113,6 +114,7 @@ class Provisioner:
         self.dir = Path(app_dir) / "jobs"
         self.secrets_dir = Path(app_dir) / "secrets"
         self.scripts = Path(scripts_dir)
+        self.rotation_offer = None
         self.jobs = {}
         self.dir.mkdir(exist_ok=True)
         # прошлые задачи: незавершённые помечаем прерванными (пароль после перезапуска уже не в памяти)
@@ -129,6 +131,12 @@ class Provisioner:
                 job.status = "interrupted"
                 job.error = ("панель перезапускалась во время задачи. Шаг на сервере мог доработать сам — "
                              "журнал ниже. Установку можно запустить заново: уже сделанное она пропустит.")
+                if job.kind == "reality":
+                    job.error = "Смена SNI прервана. Проверьте входящий в 3X-UI и подписки устройств."
+                if job.kind == "subscriptions":
+                    job.error = "Перевыпуск прерван. Проверьте клиентов и внешние ссылки в 3X-UI вручную."
+                if job.kind == "rotate":
+                    job.error = "Смена ключей прервана. Проверьте обе стороны после таймера отката (12 минут)."
                 for s in job.steps:
                     if s["status"] == "run":
                         s["status"] = "error"
@@ -422,13 +430,88 @@ class Provisioner:
             self.d.nb[srv["id"]] = dict(sm, at=time.time())
         self.d.addr_save()
 
+    def disk_action(self, srv, body):
+        from security import identity
+        sid, action = srv["id"], body.get("action")
+        if action == "preview":
+            script = DISK_WORKER + "\nmain(%r)\n" % identity(srv)
+            rc, out, err = self.sh(srv, "python3 -", stdin=script, timeout=180, retry=True)
+            if rc:
+                raise ValueError((out.strip() or err.strip() or "Не удалось проверить диск.").splitlines()[-1][:240])
+            data = json.loads(out)
+            data["auto"] = self.d.cfg.data.get("disk_cleanup", {}).get(sid) == data["host"]
+            return data
+        host, token = body.get("host"), body.get("token")
+        if not isinstance(host, str) or not re.fullmatch("[a-f0-9]{64}", host):
+            raise ValueError("Откройте проверку диска заново.")
+        with self.d.lock:
+            if srv != self.d.cfg.by_id(sid):
+                raise ValueError("Сервер изменился. Повторите проверку.")
+            if action == "auto" and isinstance(body.get("enabled"), bool):
+                cfg = self.d.cfg
+                previous = cfg.data.get("disk_cleanup", {})
+                updated = previous.copy()
+                if body["enabled"]:
+                    updated[sid] = host
+                else:
+                    updated.pop(sid, None)
+                cfg.data["disk_cleanup"] = updated
+                try:
+                    cfg.save()
+                except OSError:
+                    cfg.data["disk_cleanup"] = previous
+                    raise
+                return {"auto": body["enabled"]}
+            if action != "clean" or not isinstance(token, str) or not re.fullmatch("[a-f0-9]{64}", token):
+                raise ValueError("Сначала проверьте состав очистки.")
+            self._check_package_jobs()
+            job = Job(self, "cleanup", {"sid": sid, "name": srv["name"], "host_hash": host, "token": token})
+            self.jobs[job.id] = job
+            return {"job": self._spawn(job, self._cleanup, None)}
+
+    def _check_package_jobs(self):
+        if any(j.kind in ("upgrade", "cleanup") and j.status == "run" for j in self.jobs.values()):
+            raise ValueError("Уже идёт обновление или очистка. Дождитесь окончания.")
+
+    def _cleanup(self, job, _password):
+        p = job.params
+        srv = self.d.cfg.by_id(p["sid"])
+        if not srv:
+            raise Stop("Сервера больше нет в панели.")
+        job.plan([("clean", "Очистка диска", srv["name"])])
+        try:
+            self._clean_step(job, srv, p["host_hash"], p["token"])
+        finally:
+            self.d.check_server(p["sid"])
+
+    def _clean_step(self, job, srv, host, token=None):
+        from security import identity
+        job.begin("clean")
+        try:
+            if STAND:
+                job.skip("clean", "стенд")
+                return
+            script = "python3 - <<'DASH_PY'\n" + DISK_WORKER + "\nmain(%r, %r, %r)\nDASH_PY\n" % (identity(srv), host, token)
+            rc = self.detached(job, srv, "cleanup", script, timeout=1800)
+            note = job.lines[-1]
+            result = re.fullmatch(r"Свободно \d+ → \d+ МБ(\. Ядра пропущены)?", note)
+            if rc or not result:
+                raise Stop("Очистка не завершена. Проверьте журнал и повторите проверку диска.")
+            skipped = bool(result[1])
+            job.end("clean", "warn" if skipped else "ok", note)
+            self.d.note("warn" if skipped else "ok", srv["name"] + " · Очистка диска. " + note)
+        except Exception as exc:
+            self.d.note("warn", "%s · Очистка диска. %s" % (srv["name"], exc))
+            if token is not None:
+                raise
+            job.end("clean", "warn", str(exc))
+
     def start_upgrade(self, srv, reboot, only_reboot=False):
-        """Обновление пакетов (или только перезагрузка) уже добавленного сервера. Одно за раз."""
-        if any(j.kind == "upgrade" and j.status == "run" for j in self.jobs.values()):
-            raise ValueError("уже обновляется другой сервер — дождитесь окончания, чтобы не уронить два сразу")
-        job = Job(self, "upgrade", {"sid": srv["id"], "name": srv["name"], "reboot": reboot, "only_reboot": only_reboot})
-        self.jobs[job.id] = job
-        return self._spawn(job, self._upgrade, None)
+        with self.d.lock:
+            self._check_package_jobs()
+            job = Job(self, "upgrade", {"sid": srv["id"], "name": srv["name"], "reboot": reboot, "only_reboot": only_reboot})
+            self.jobs[job.id] = job
+            return self._spawn(job, self._upgrade, None)
 
     def start_migrate(self, srv, awg_net):
         """Выход с Amnezia в Docker → AmneziaWG без Docker (как у выходов, поставленных мастером). Одна задача за раз."""
@@ -795,6 +878,47 @@ class Provisioner:
             errors.append("уже идёт установка или изменение — дождитесь окончания")
         return {"ok": not errors, "errors": errors, "warns": warns, "steps": steps, "chain": main_tags, "name": name, "cross": cross,
                 "proto": pn, "entry": e["name"], "exit": x["name"]}
+
+    def rotation_plan(self, entry, exit_id, key):
+        import rotation
+        with self.d.lock:
+            data = rotation.plan(self.d, entry, exit_id, key)
+            token = secrets.token_urlsafe(24)
+            self.rotation_offer = (token, time.monotonic() + 180, data)
+            return dict(token=token, kind=data["kind"], key=key, exit=data["servers"][-1]["name"],
+                        entries=[s["name"] for s in data["servers"][:-1]])
+
+    def start_rotation(self, token):
+        import rotation
+        with self.d.lock:
+            offer = self.rotation_offer
+            if not offer or offer[0] != token or offer[1] < time.monotonic():
+                raise ValueError("Откройте свежий план смены ключей.")
+            data = offer[2]
+            if rotation.plan(self.d, data["entry"], data["exit"], data["key"]) != data:
+                raise ValueError("Связка изменилась. Откройте новый план.")
+            if "backup" in self.d.running or any(j.status == "run" for j in list(self.jobs.values())):
+                raise ValueError("Дождитесь окончания других задач и бэкапа.")
+            self.rotation_offer = None
+            name = data["kind"] + " → " + data["servers"][-1]["name"]
+            job = Job(self, "rotate", dict(sid=data["exit"], eid=data["entry"], name=name))
+            self.jobs[job.id] = job
+            self.d.running.add("rotate")
+
+        def execute(job, _):
+            try:
+                rotation.perform(self.d, job, data)
+            except rotation.Failed as exc:
+                raise Stop(str(exc)) from None
+            except Exception:
+                raise Stop("Не удалось подтвердить смену ключей. Проверьте связку вручную.") from None
+            finally:
+                with self.d.lock:
+                    for sid, _ in data["routes"]:
+                        self.d.proto_tests.pop(sid, None)
+                    self.d.running.discard("rotate")
+
+        return self._spawn(job, execute, None)
 
     def start_link(self, eid, xid, proto, pos="end", cross_ok=False, port=""):
         port = str(port or "")
@@ -1649,6 +1773,9 @@ print("RM-OK клиент убран из awg0 (копия: %s)" % bak)
             pass
 
     def _spawn(self, job, fn, password):
+        if job.kind not in ("rotate", "subscriptions", "reality") and "rotate" in self.d.running:
+            self.jobs.pop(job.id, None)
+            raise ValueError("Идёт смена ключей. Дождитесь её завершения.")
         def run():
             try:
                 fn(job, password)
@@ -1831,6 +1958,9 @@ print("RM-OK клиент убран из awg0 (копия: %s)" % bak)
         steps = [] if p.get("only_reboot") else [("upg", "Установка обновлений", srv["name"])]
         if p.get("reboot") or p.get("only_reboot"):
             steps.append(("reboot", "Перезагрузка", srv["name"]))
+        auto = self.d.cfg.data.get("disk_cleanup", {}).get(srv["id"])
+        if auto:
+            steps.append(("clean", "Автоочистка диска", srv["name"]))
         steps.append(("check", "Проверка сервера и каналов", "панель"))
         job.plan(steps)
         if not p.get("only_reboot"):
@@ -1870,8 +2000,19 @@ print("RM-OK клиент убран из awg0 (копия: %s)" % bak)
                 self.wait_back(job, srv)
                 job.result["rebooted"] = True
                 job.end("reboot")
+        if auto:
+            if self.d.cfg.data.get("disk_cleanup", {}).get(srv["id"]) != auto or job.result.get("kernel_removed"):
+                job.skip("clean", "автоочистка отключена или новое ядро не подошло")
+            else:
+                self._clean_step(job, srv, auto)
         job.begin("check")
         self.d.ssh.drop(srv["id"])
+        if not p.get("only_reboot"):
+            # Общий счётчик на обзоре исключает отложенные пакеты, в аудите они важны.
+            if ("APT: списки обновлены" not in job.lines
+                    or any(line.startswith(("W: Failed to fetch", "W: Some index files failed")) for line in job.lines)
+                    or not self.d.security.after_upgrade(srv)):
+                job.log("Не удалось подтвердить остаток обновлений безопасности. В «Обновлениях» нажмите «Проверить заново».")
         self.d.pkg_count.pop(srv["id"], None)     # пересчитать, сколько обновлений осталось
         self.d.check_all(True)
         st = (self.d.status.get(srv["id"]) or {})
@@ -2611,7 +2752,8 @@ done
 """
 
 UPGRADE_SH = r"""export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a LC_ALL=C
-""" + GRUB_FIX_SH + r"""apt-get update -q -o DPkg::Lock::Timeout=1200
+""" + GRUB_FIX_SH + r"""apt-get update -q -o DPkg::Lock::Timeout=1200 -o APT::Update::Error-Mode=any
+lists_rc=$?
 apt-get -y -q -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=1200 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --with-new-pkgs upgrade
 rc=$?
 """ + AWG_KERNEL_GUARD + r"""if [ $rc -ne 0 ] && [ -z "$(awg_bad_kernels)" ] && dpkg --configure -a && [ -z "$(dpkg --audit 2>/dev/null)" ]; then
@@ -2621,6 +2763,7 @@ fi
 systemctl start ssh.socket >/dev/null 2>&1 || true
 systemctl is-active --quiet ssh || systemctl start ssh >/dev/null 2>&1 || systemctl start sshd >/dev/null 2>&1 || true
 [ -f /var/run/reboot-required ] && echo "после обновления нужна перезагрузка"
+[ "$lists_rc" = 0 ] && echo "APT: списки обновлены"
 exit $rc
 """
 

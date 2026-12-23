@@ -21,6 +21,7 @@ govblock.tmp
 govdrops.json
 govdrops.tmp
 tools/
+hosted.bin*
 
 # Локальные секреты и ключи администратора
 .env

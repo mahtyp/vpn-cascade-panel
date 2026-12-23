@@ -87,7 +87,8 @@ def scan(strict_ip=False):
         name = rel.as_posix()
         low = name.lower()
         if (rel.name.lower() in DENY_NAMES or
-                low.startswith(DENY_PREFIXES) or low.endswith(DENY_SUFFIXES)):
+                low.startswith(DENY_PREFIXES) or low.endswith(DENY_SUFFIXES) or
+                rel.name.lower().startswith("hosted.bin")):
             problems.append((name, 0, "файл с возможными чувствительными данными"))
             continue
         data = (ROOT / name).read_bytes()

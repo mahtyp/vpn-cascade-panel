@@ -48,6 +48,12 @@ class PublicSafetyTests(unittest.TestCase):
         errors, _ = guard.scan()
         self.assertTrue(errors)
 
+    def test_subscription_storage_is_blocked(self):
+        for name in ("hosted.bin", "hosted.bin.tmp", "hosted.bin.bak"):
+            self.add(name, "placeholder")
+        errors, _ = guard.scan()
+        self.assertEqual(len(errors), 3)
+
     def test_api_token_is_blocked(self):
         token = "ghp_" + ("X" * 32)
         self.add("example.txt", "token=" + token)

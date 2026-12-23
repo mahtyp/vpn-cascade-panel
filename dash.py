@@ -35,6 +35,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 import remote
+import subscription_coverage
 from ssh_output import read_output
 
 try:
@@ -138,6 +139,12 @@ SETTINGS = [
     ("backup_server", "", "entry", None, None, "Бэкап", "Чей бэкап делать", "Пусто — первый вход в списке серверов."),
     ("backup_hours", 24, "int", 0, 720, "Бэкап", "Автоматически раз в, ч (0 — выкл.)", ""),
     ("backup_keep", 10, "int", 1, 100, "Бэкап", "Сколько архивов хранить", "Лишние старые удаляются из папки backups."),
+    ("security_hours", 6, "int", 0, 168, "Безопасность", "Аудит каждые, ч (0 — вручную)",
+     "Проверка только читает настройки. Панель должна работать на домашнем ПК."),
+    ("security_trusted", "", "iplist", None, None, "Безопасность", "Доверенные IP и сети для входа по SSH",
+     "Если пусто, учитывается адрес текущего SSH-подключения панели. Если заполнено, укажите все свои адреса, включая домашний ПК. По одному IP или CIDR на строку."),
+    ("security_days", 30, "int", 1, 365, "Безопасность", "Хранить изменения, дн",
+     "История аудита хранится на этом компьютере."),
     ("hist_days", 30, "int", 1, 365, "История", "Хранить историю проверок, дн", "Для графиков. Сутки истории — примерно 1 МБ."),
     ("tray_notify", True, "bool", None, None, "Windows", "Уведомления о сбоях", "Всплывающее уведомление, когда значок в трее меняет цвет."),
     ("notify_warn", True, "bool", None, None, "Windows", "Уведомлять и о жёлтом", "Выключите — будут только красные (вход недоступен или без каналов)."),
@@ -883,6 +890,7 @@ class Dash:
         self.mask_fail = {}     # (sid, порт) -> сколько проверок подряд сайт маскировки не открывается с сервера
         self.e2e_fail = {}      # sid -> сколько проверок подряд не прошла сквозная проверка через Xray входа
         self.ru_fail = {}       # sid -> сколько раз подряд российский сайт через вход не ответил
+        self.sub_routes = {}    # отпечатки внешних подписок, только в памяти
         self.client_fps = {}    # sid -> {имя клиента: отпечаток UUID} — только в памяти, на страницу не уходит
         self.e2e_params = {}    # sid -> параметры клиента для проверки с ПК (UUID и т. п.) — только в памяти, на страницу не уходят
         self.pc_e2e = {}        # sid -> итог проверки с этого компьютера {ok, ip, loc, ms, err, at, fails, exit}
@@ -910,7 +918,10 @@ class Dash:
         self.dns = {}           # sid -> итог проверки DNS (dnscheck.summarize + at)
         try:
             a = json.loads(ADDR_FILE.read_text(encoding="utf-8"))
+            import neighbors
             self.geo, self.nb, self.dns = a.get("geo") or {}, a.get("nb") or {}, a.get("dns") or {}
+            for summary in self.nb.values():
+                neighbors.order_sites(summary)
         except (OSError, ValueError):
             pass
         self.dpi = None         # «что режут на входах»: sites.Sites.dpi()
@@ -934,6 +945,8 @@ class Dash:
         self.log = []
         self.pool = cf.ThreadPoolExecutor(max_workers=8)    # запуски: «всё», «вход», «сервер», бэкап
         self.leaf = cf.ThreadPoolExecutor(max_workers=16)   # сами тесты: каналы, порты, DC
+        import security
+        self.security = security.Security(self, PROBE)
         self.last_auto = 0
         self.last_dc = 0
         BACKUP_DIR.mkdir(exist_ok=True)
@@ -1828,9 +1841,13 @@ class Dash:
     def remove_server(self, sid):
         """Убрать сервер из панели (вместе с паролем и результатами). На самом сервере ничего не меняется."""
         with self.lock:
+            self.cfg.data.get("disk_cleanup", {}).pop(sid, None)
             self.cfg.data["servers"] = [s for s in self.cfg.servers if s["id"] != sid]
             self.cfg.save()
+            self.security.journal.prune(self.cfg.servers, self.cfg.settings["security_days"], now())
             self.status.pop(sid, None)
+            self.client_fps.pop(sid, None)
+            self.sub_routes.pop(sid, None)
             self.channels.pop(sid, None)
             self.dc.pop(sid, None)
             for k in [k for k in self.results if k.startswith(sid + ":")]:
@@ -1911,7 +1928,10 @@ class Dash:
                 # показываем прошлое
                 pc = self.pkg_count.get(sid) or {}
                 want = now() - pc.get("at", 0) > 6 * 3600
-                rc, out, err = self.ssh.run(srv, "python3 -", stdin='MODE = "status"\nPKG_COUNT = %s\n' % want + PROBE, timeout=90, retry=True)
+                pre = 'MODE = "status"\nPKG_COUNT = %s\n' % want
+                if srv["role"] == "entry" and not srv.get("group"):
+                    pre += "SUBS_HOST = %r\nSUBS_ID = %r\n" % (srv["host"], sid) + subscription_coverage.URL_HELPERS + "\n"
+                rc, out, err = self.ssh.run(srv, "python3 -", stdin=pre + PROBE, timeout=90, retry=True)
                 if rc != 0 or not out.strip():
                     raise CheckError("проверочный скрипт: %s" % (
                         "не уложился в 80 с — сервер перегружен?" if rc == 3 else (err.strip().splitlines() or ["код %s" % rc])[-1][:200]))
@@ -1924,8 +1944,8 @@ class Dash:
                     v["ver"] = (((data.get("entry") or {}).get("xui") or {}).get("xray") or "")
                     self.e2e_params[sid] = v
                 xu = (data.get("entry") or {}).get("xui") or {}
-                if "clients_fp" in xu:
-                    self.client_fps[sid] = xu.pop("clients_fp") or {}
+                fps = xu.pop("clients_fp", None)
+                routes = xu.pop("sub_routes", None)
                 self._gov_count(sid, data.get("gov"))
                 sysd = data.get("system") or {}
                 if sysd.get("updates") is not None:
@@ -1977,6 +1997,12 @@ class Dash:
             with self.lock:
                 old = self.status.get(sid)
                 self.status[sid] = st
+                if st["ok"] and fps is not None:
+                    self.client_fps[sid] = fps
+                    self.sub_routes[sid] = routes or {}
+                else:
+                    self.client_fps.pop(sid, None)
+                    self.sub_routes.pop(sid, None)
             # «нет пароля» — не сбой связи, в журнал и историю не пишем
             nopw = lambda x: str((x or {}).get("error", "")).startswith("не задан пароль")
             if not nopw(st):
@@ -1999,31 +2025,33 @@ class Dash:
 
     def principle(self):
         """Схема «клиент → вход → ру напрямую, зарубеж через выход» по каждому входу — по живому трафику
-        (сквозная проверка с сервера и с ПК), без сравнения настроек. {sid: {client|ru|world: {lvl, text}}}."""
+        (с сервера и с ПК) и сверка подписок. {sid: {client|subscription|ru|world: {lvl, text}}}."""
         with self.lock:
             servers = list(self.cfg.servers)
             status = dict(self.status)
-        main = self.drift_main()
-        mfp = self.client_fps.get(main["id"]) if main else None
+            entries = [s["id"] for s in servers if s["role"] == "entry" and not s.get("group")]
+            fps = {sid:self.client_fps[sid] for sid in entries if sid in self.client_fps}
+            routes = {sid:self.sub_routes.get(sid, {}) for sid in fps}
+        issues = {}
+        if entries and fps.get(entries[0]) and len(fps) > 1:
+            import hosted
+            issues = subscription_coverage.coverage(entries[0], fps, routes, hosted.published_groups())
         out = {}
         for s in servers:
             st = status.get(s["id"]) or {}
             if s["role"] != "entry" or not st.get("ok"):
                 continue
+            r = {}
+            if s["id"] in issues:
+                r["subscription"] = issues[s["id"]]
             e2 = ((st.get("data") or {}).get("entry") or {}).get("e2e") or {}
             if not e2 or e2.get("skip"):
+                if r:
+                    out[s["id"]] = r
                 continue
-            r = {}
-            # клиент → вход: с ПК подключается, и клиенты основного здесь есть (их подписки заработают)
+            # Доступность с ПК и наличие резерва в подписке — независимые проверки.
             pc = self.pc_e2e.get(s["id"]) or {}
-            miss = []
-            if mfp and not s.get("group") and s["id"] != main["id"] and s["id"] in self.client_fps:
-                have = set(self.client_fps[s["id"]].values())
-                miss = sorted(n for n, f in mfp.items() if f not in have)
-            if miss:
-                r["client"] = {"lvl": "warn", "text": "нет клиентов основного входа: %s — их подписки здесь не заработают" % ", ".join(miss[:6])
-                               + (" и ещё %d" % (len(miss) - 6) if len(miss) > 6 else "")}
-            elif pc.get("ok"):
+            if pc.get("ok"):
                 r["client"] = {"lvl": "ok", "text": "с этого компьютера подключается как телефон"}
             elif pc.get("ok") is False and pc.get("fails", 0) >= 2:
                 r["client"] = {"lvl": "bad", "text": "с этого компьютера не подключиться: %s" % (pc.get("err") or "сбой")}
@@ -2140,6 +2168,8 @@ class Dash:
                     host = urlparse(endpoint).hostname or "контрольный сайт"
                     if rc:
                         errors.append("%s — нет ответа (curl %d)" % (host, rc))
+                        if rc == 45 and ch["kind"] == "AWG":
+                            res["bind_failed"] = True
                         if rc == 45 or (rc == 7 and ch["kind"] != "AWG"):
                             break
                     elif not 200 <= code < 300:
@@ -2170,6 +2200,8 @@ class Dash:
                     self.note("warn", "%s: медленно, %.2f с" % (name, res.get("ms") or 0))
                 else:
                     self.note("bad", "%s: %s" % (name, res.get("error")))
+
+        return res
 
     def check_entry_channels(self, sid):
         keys = dict.fromkeys(c["key"] for c in self.channels.get(sid, []))
@@ -2558,9 +2590,11 @@ for f in sorted(glob.glob("/etc/amnezia/amneziawg/wg*.conf")):
         srv = self.cfg.by_id(sid) if sid else self.backup_target()
         if not srv:
             return
-        if "backup" in self.running:
+        if "backup" in self.running or "rotate" in self.running:
             return
         with self.busy("backup"):
+            if "rotate" in self.running:
+                return
             t0 = now()
             remote_script = "/root/.vpn-dash-backup.sh"
             try:
@@ -2676,6 +2710,10 @@ for f in sorted(glob.glob("/etc/amnezia/amneziawg/wg*.conf")):
                 self.ai.tick()          # «Аналитика»: ежедневный отчёт и разбор тревоги
             except Exception:
                 traceback.print_exc()
+            try:
+                self.security.tick()
+            except Exception:
+                traceback.print_exc()
             bs = (self.backup_target() or {}).get("id")
             if has_pw and self.cfg.get_pw(bs or "") and self.backup_due():
                 self.pool.submit(self.do_backup, bs)
@@ -2726,7 +2764,7 @@ for f in sorted(glob.glob("/etc/amnezia/amneziawg/wg*.conf")):
                 warn.append("%s: каналов со сбоем %d из %d" % (s["name"], nbad, len(rs)))
         for sid, r in self.principle().items():
             nm = (self.cfg.by_id(sid) or {}).get("name", sid)
-            for k, what in (("world", "зарубежное "), ("ru", "российское "), ("client", "")):
+            for k, what in (("world", "зарубежное "), ("ru", "российское "), ("client", ""), ("subscription", "")):
                 c = r.get(k) or {}
                 if k == "world" and c.get("text", "").startswith("трафик не идёт"):
                     continue                    # это уже сказано выше («через вход не ходит трафик»)
@@ -2863,7 +2901,16 @@ for f in sorted(glob.glob("/etc/amnezia/amneziawg/wg*.conf")):
             chans = {}
             for sid, lst in self.channels.items():
                 chans[sid] = [dict(c, **self._exit_label(c), result=self.results.get("%s:%s" % (sid, c["key"]))) for c in lst]
+            jobs = list(getattr(getattr(self, "prov", None), "jobs", {}).values())
+            last_sub = max((j for j in jobs
+                            if j.kind == "subscriptions"), key=lambda j:j.started, default=None)
+            last_rotation = max((j for j in jobs
+                                 if j.kind == "rotate"), key=lambda j:j.started, default=None)
             return {
+                "subscriptionJob": dict(id=last_sub.id, name=last_sub.params.get("name"),
+                                        at=last_sub.started, status=last_sub.status) if last_sub else None,
+                "rotation": dict(id=last_rotation.id, name=last_rotation.params.get("name"),
+                                 at=last_rotation.started, status=last_rotation.status) if last_rotation else None,
                 "now": now(), "servers": servers, "channels": chans, "dc": self.dc,
                 "reach": list(self.reach.values()), "running": sorted(self.running), "pce2e": self.pc_e2e, "principle": self.principle(),
                 "ai": self.ai.state(), "ro": {"ver": self.ro_ver, "key": self._ro_tail()},
@@ -2874,12 +2921,13 @@ for f in sorted(glob.glob("/etc/amnezia/amneziawg/wg*.conf")):
                 "schema": [dict(zip(("key", "default", "type", "min", "max", "group", "label", "help"), x)) for x in SETTINGS],
                 "platform": os.name, "port_now": PORT, "boot": BOOT_ID, "can_restart": bool(self.on_restart),
                 "version": self.version, "git": self.git,
+                "security": self.security.journal.summary(servers),
                 "hist": self.hist.summary(), "drift": self.drift_view(), "fw": self.fw, "fwjob": self.fwjob, "gov": self.gov_view(), "govjob": self.govjob, "bypasses": self.sites.view(),
                 "quality": self.quality, "sw_latest": self.sw_view(), "geo": self.geo, "nb": self.nb, "dns": self.dns, "dpi": self.dpi,
                 "addrjobs": [{"id": j.id, "kind": j.kind, "sid": j.params.get("sid"), "status": j.status, "error": j.error,
                               "finished": j.finished}
                              for j in sorted(getattr(self, "prov", None).jobs.values() if getattr(self, "prov", None) else [],
-                                             key=lambda j: j.started) if j.kind in ("geo", "nb", "dns") and j.params.get("sid")][-60:], "zapret": dict(self.zapret.view(), jobs=[
+                                             key=lambda j: j.started) if j.kind in ("geo", "nb", "dns", "reality") and j.params.get("sid")][-60:], "zapret": dict(self.zapret.view(), jobs=[
                     {"id": j.id, "sid": j.params.get("sid"), "action": j.params.get("action"), "tid": j.params.get("tid"),
                      "status": j.status, "started": j.started, "finished": j.finished, "error": j.error}
                     for j in sorted(getattr(self, "prov", None).jobs.values() if getattr(self, "prov", None) else [],
@@ -3367,6 +3415,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, (STATIC / u.path[8:]).read_bytes(), STATIC_FILES[u.path[8:]])
         if u.path == "/api/state":
             return self._send(200, D.snapshot())
+        if u.path == "/api/security":
+            if self.headers.get("X-Dash") != TOKEN:
+                return self._send(403, {"error": "forbidden"})
+            try:
+                offset = max(0, min(10000000, int(q.get("offset", ["0"])[0])))
+            except ValueError:
+                return self._send(400, {"error": "неверный номер страницы"})
+            return self._send(200, D.security.journal.view(D.cfg.servers, q.get("id", [""])[0],
+                                                          q.get("trend", [""])[0], offset))
         if u.path == "/api/history":
             kind, key = q.get("kind", [""])[0], q.get("key", [""])[0]
             hours = max(1, min(24 * 365, int(q.get("hours", ["24"])[0])))
@@ -3433,6 +3490,69 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._send(400, {"error": "bad json"})
         p = self.path
+        if p == "/api/reality":
+            import reality
+            try:
+                reply = reality.handle(D, body)
+            except reality.Error as exc:
+                return self._send(409, {"error": str(exc)})
+            except Exception:
+                return self._send(500, {"error": "Ответ не подтверждён. Проверьте состояние входа в 3X-UI."})
+            return self._send(200, reply)
+        if p == "/api/hosted":
+            import hosted
+            try:
+                reply = hosted.handle(D, body, home=not self.remote)
+            except hosted.Error as exc:
+                return self._send(409, {"error": str(exc)})
+            except Exception:
+                return self._send(500, {"error": "Ответ не подтверждён. Обновите список и проверьте состояние подписки."})
+            return self._send(200, reply)
+        if p == "/api/subscriptions":
+            import subscriptions
+            try:
+                reply = subscriptions.handle(D, body)
+            except subscriptions.Error as exc:
+                return self._send(409, {"error": str(exc)})
+            except Exception:
+                return self._send(500, {"error": "Не удалось подтвердить результат. Проверьте 3X-UI."})
+            return self._send(200, reply)
+        if p in ("/api/rotate-plan", "/api/rotate"):
+            if not isinstance(body, dict):
+                return self._send(400, {"error": "Неверные параметры."})
+            try:
+                if p == "/api/rotate-plan":
+                    return self._send(200, D.prov.rotation_plan(body.get("entry"), body.get("exit"), body.get("key")))
+                if body.get("confirm") is not True:
+                    raise ValueError("Нужно подтверждение смены ключей.")
+                return self._send(200, {"job": D.prov.start_rotation(body.get("token"))})
+            except ValueError as exc:
+                return self._send(409, {"error": str(exc)})
+        if "rotate" in D.running and p in ("/api/xui", "/api/servers", "/api/password", "/api/settings", "/api/update"):
+            return self._send(409, {"error": "Дождитесь окончания текущей задачи."})
+        if p == "/api/security":
+            if not isinstance(body, dict):
+                return self._send(400, {"error": "Неверные параметры."})
+            if body.get("action") == "review":
+                with D.lock:
+                    saved = D.security.journal.review(D.cfg.servers, body.get("id"), body.get("item"),
+                                                      body.get("code"), body.get("reviewed"))
+                if saved:
+                    return self._send(200, {"ok": True})
+                return self._send(409, {"error": "Результат аудита изменился. Проверьте его ещё раз."})
+            if body.get("action") == "ack":
+                if D.security.journal.acknowledge(D.cfg.servers, body.get("event")):
+                    return self._send(200, {"ok": True})
+                return self._send(409, {"error": "Событие недоступно. Обновите журнал."})
+            if body.get("action") == "audit":
+                sid = body.get("id")
+                if not isinstance(sid, str) or (sid and not D.cfg.by_id(sid)):
+                    return self._send(400, {"error": "Неизвестный сервер."})
+                count = D.security.start(sid)
+                if not count:
+                    return self._send(409, {"error": "Аудит уже запущен или нет данных для входа по SSH."})
+                return self._send(200, {"ok": True, "count": count})
+            return self._send(400, {"error": "Неизвестное действие."})
         if p == "/api/check":
             what, sid, key = body.get("what"), body.get("id"), body.get("key")
             if what == "all":
@@ -3517,6 +3637,7 @@ class Handler(BaseHTTPRequestHandler):
                        and any(olds[s["id"]].get(k, "") != s[k] for k in ("name", "provider", "note", "cc"))]
             with D.lock:
                 for sid in gone + moved:
+                    D.cfg.data.get("disk_cleanup", {}).pop(sid, None)
                     if sid in gone:
                         D.cfg.set_pw(sid, "")
                     D.ssh.drop(sid)
@@ -3529,6 +3650,8 @@ class Handler(BaseHTTPRequestHandler):
                     D.reach.clear()
                 D.cfg.data["servers"] = clean
                 D.cfg.save()
+                if gone or moved:
+                    D.security.journal.prune(clean, D.cfg.settings["security_days"], now())
             for sid in moved:
                 o, n = olds[sid], next(x for x in clean if x["id"] == sid)
                 D.note("ok", "%s: адрес изменён %s:%s → %s:%s" % (n["name"], o.get("host"), o.get("port"), n["host"], n["port"]))
@@ -3555,6 +3678,17 @@ class Handler(BaseHTTPRequestHandler):
                 if rc != 0 or not out.strip():
                     raise CheckError((err.strip().splitlines() or ["код %s" % rc])[-1][:200])
                 info = json.loads(out)["pkgs"]
+                if body.get("refresh") and info.get("refresh_rc") != 0:
+                    raise CheckError("APT не смог обновить все списки. Проверьте доступность репозиториев и повторите проверку.")
+                if info.get("list_error"):
+                    raise CheckError("Не удалось получить список обновлений APT.")
+                pkgs = info.pop("security_info", None)
+                if body.get("refresh"):
+                    D.security.note_apt_refresh(srv, pkgs)
+                else:
+                    pkgs = D.security.packages(srv, pkgs, now())
+                info["apt_checked_hours"] = 0 if body.get("refresh") else (pkgs or {}).get("checked")
+                info["security_index"] = bool(pkgs and pkgs["age"] is not None)
             except Exception as e:
                 return self._send(200, {"error": "%s: %s" % (srv["name"], e)})
             main = next((s for s in D.cfg.servers if s["role"] == "entry"), None)
@@ -3714,6 +3848,15 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._send(409, {"error": str(e)})
             return self._send(200, {"ok": True, "job": jid})
+        if p == "/api/disk":
+            srv = D.cfg.by_id(body.get("id"))
+            if not srv:
+                return self._send(404, {"error": "Нет такого сервера."})
+            try:
+                result = D.prov.disk_action(srv, body)
+            except Exception as exc:
+                return self._send(409, {"error": str(exc)})
+            return self._send(200, result)
         if p == "/api/upgrade":
             srv = D.cfg.by_id(body.get("id"))
             if not srv:

@@ -266,7 +266,9 @@ def scan(ip, log=None):
     def fit(h):   # подойдёт ли сайт соседа для Reality: настоящий сертификат на это имя, TLS 1.3, h2
         n = next((x for x in h["own"] if not x.startswith("*")), h["own"][0])
         try:
-            ver, alpn, _ = _hello(h["ip"], n, verify=True)
+            ver, alpn, der = _hello(h["ip"], n, verify=True)
+            if der:
+                h["issuer"] = cert_names(der)[2]
             h["fit"] = {"name": n, "tls": ver, "alpn": alpn, "ok": ver == "TLSv1.3" and alpn == "h2"}
         except Exception as e:  # noqa: BLE001
             h["fit"] = {"name": n, "err": type(e).__name__, "ok": False}
@@ -320,6 +322,28 @@ def plural(n, one, few, many):
     return one if n10 == 1 and n100 != 11 else few if 2 <= n10 <= 4 and not 12 <= n100 <= 14 else many
 
 
+def eligible(row):
+    """Единое правило для таблицы, сохранённых результатов и смены SNI."""
+    name = row.get("name") or ""
+    return bool(row.get("fit") is True and len(name) <= 253 and not WILDCARD_DNS.search(name)
+                and re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", name, re.I | re.ASCII))
+
+
+def order_sites(summary):
+    # В прежних итогах сайт хвалили даже при предупреждении о несовместимом TLS.
+    if summary.get("notes"):
+        summary["notes"] = [x for x in summary["notes"] if not x.get("text", "").endswith("лучше не бывает")]
+    for row in summary.get("genuine", []):
+        if row.get("fit") and not eligible(row):
+            row.update(fit=False, fit_why="служебное или некорректное имя")
+        elif row.get("fit"):
+            # В старом кэше версия TLS записывалась по первой пробе без имени.
+            row.update(tls="TLSv1.3", alpn="h2")
+        elif row.get("fit") is None:
+            row["fit_why"] = "с именем не проверяли"
+    summary.get("genuine", []).sort(key=lambda r: (not eligible(r), r.get("fit") is None))
+
+
 def summarize(raw):
     """Ответ сервера → то, что показывает страница: шум (чужие сертификаты), настоящие сайты, кандидаты для
     маскировки Reality и как с этим наша маскировка."""
@@ -335,6 +359,9 @@ def summarize(raw):
                "alpn": h.get("alpn"), "brand": b, "issuer": (h.get("issuer") or [None])[0], "err": h.get("err")}
         if h.get("own"):
             f = h.get("fit") or {}
+            if f:
+                # В первой пробе без SNI тот же IP может вернуть совсем другой TLS.
+                row.update(name=f.get("name") or row["name"], tls=f.get("tls"), alpn=f.get("alpn"))
             row.update(fit=f.get("ok"), fit_why=None if f.get("ok") else (f.get("srv") and "с сервера не открывается" or
                        f.get("err") and "не открылся с именем" or
                        f.get("tls") != "TLSv1.3" and "нет TLS 1.3" or f.get("alpn") != "h2" and "нет h2" or None))
@@ -360,22 +387,34 @@ def summarize(raw):
                                      if level == "bad" else "Немного — обычное дело у популярных хостеров"))
     else:
         note("ok", "чужих сертификатов в подсети нет — по этому признаку подсеть тихая")
-    fit = [r for r in genuine if r.get("fit") and not WILDCARD_DNS.search(r["name"] or "")]
+    summary = dict(ip=me, net=raw.get("net"), total=raw.get("total"), tls=tls_n, level=level, brands=brands,
+                   foreign=foreign, genuine=genuine, other=other, notes=notes, secs=raw.get("secs"))
+    order_sites(summary)
+    return with_reality(summary, raw.get("reality") or [])
+
+
+def with_reality(summary, reality):
+    """Обновить выводы о входе без повторного обхода подсети."""
+    genuine, foreign = summary["genuine"], summary["foreign"]
+    notes = summary["notes"][:1]  # первая строка — общий вывод о подсети
+    def note(lv, text):
+        notes.append({"level": lv, "text": text})
+    fit = [r for r in genuine if eligible(r)]
     # наша маскировка
     import ipaddress
     mine = []
     try:
-        net = ipaddress.ip_network(raw.get("net") or "", strict=False)
+        net = ipaddress.ip_network(summary.get("net") or "", strict=False)
     except ValueError:
         net = None
-    cur = {n.lower() for rl in raw.get("reality") or [] for n in (rl.get("names") or []) + [rl.get("sni") or ""] if n}   # наши сайты маскировки
-    for rl in raw.get("reality") or []:
+    cur = {n.lower() for rl in reality for n in (rl.get("names") or []) + [rl.get("sni") or ""] if n}   # наши сайты маскировки
+    for rl in reality:
         if rl.get("skip"):
             continue
         names = [n.lower() for n in rl.get("names") or []] or ([rl["dest"].rsplit(":", 1)[0].lower()] if rl.get("dest") else [])
         others = [r for r in fit if r["name"].lower() not in names and not set(names) & set(r.get("names") or [])]   # не советуем тот же сайт
         fit_txt = (" Подойдёт сайт соседа: " + ", ".join(r["name"] for r in others[:3])) if others else ""
-        inside = False
+        inside, incompatible = False, False
         if "ok" in rl:      # сервер сам попробовал открыть сайт маскировки (как его откроет Xray для чужих)
             sni = rl.get("sni") or (names or ["?"])[0]
             if not rl["ok"]:
@@ -383,7 +422,7 @@ def summarize(raw):
                        "cert": "сертификат не на это имя или просрочен", "tls": "ошибка TLS", "net": "нет связи"}.get(rl.get("err"), "не открывается")
                 pc = next((r for r in genuine if sni.lower() == (r["name"] or "").lower() or sni.lower() in (r.get("names") or [])), None)
                 note("bad", "Reality на порту %s маскируется под %s, но с сервера этот сайт сейчас не открывается (%s) — кто постучится "
-                            "на порт, увидит ошибку вместо сайта, маскировки нет. Поменяйте в 3X-UI target и SNI на живой сайт.%s"
+                            "на порт, увидит ошибку вместо сайта, маскировки нет. Выберите другой сайт в таблице ниже.%s"
                      % (rl.get("port"), sni, why, fit_txt))
                 if pc and rl.get("err") in ("timeout", "refused", "net", "tls"):
                     note("warn", "При этом с этого компьютера %s открывается нормально (%s). Значит, сайт жив, но не пускает именно ваш "
@@ -395,6 +434,7 @@ def summarize(raw):
                 mine.append({"port": rl.get("port"), "remark": rl.get("remark"), "name": sni, "dead": True, "err": rl.get("err")})
                 continue
             if rl.get("tls") != "TLSv1.3" or rl.get("alpn") != "h2":
+                incompatible = True
                 note("warn", "Reality на порту %s маскируется под %s, а у него нет %s — Reality нужен сайт с TLS 1.3 и h2.%s"
                      % (rl.get("port"), sni, "TLS 1.3" if rl.get("tls") != "TLSv1.3" else "h2", fit_txt))
             try:
@@ -426,16 +466,16 @@ def summarize(raw):
             near = inside or any(n in r["names"] or n == r["name"] for r in genuine)
             m = {"port": rl.get("port"), "remark": rl.get("remark"), "name": n, "brand": b, "same": same, "near": near}
             mine.append(m)
+            if incompatible or rl.get("_moved"):
+                continue
             if near:
-                note("ok", "Reality на порту %s маскируется под %s — это настоящий сайт в вашей же подсети, лучше не бывает" % (rl.get("port"), n))
+                note("ok", "Reality на порту %s маскируется под %s — сайт в вашей подсети" % (rl.get("port"), n))
             elif b:
                 note("warn", "Reality на порту %s маскируется под %s (%s), а адрес у хостера — при проверке видно, что сертификат "
                              "%s показывает не их сервер%s%s" % (rl.get("port"), n, b, n,
                                                                 ("; так же маскируются ещё %d %s" % (same, plural(same, "сосед", "соседа", "соседей"))) if same else "",
                                                                 "; спокойнее — сайт соседа из списка ниже" if fit else ""))
-    return {"ip": me, "net": raw.get("net"), "total": raw.get("total"), "tls": tls_n, "level": level, "brands": brands,
-            "foreign": foreign, "genuine": genuine, "other": other, "fit": [r["name"] for r in fit if r["name"].lower() not in cur][:8], "mine": mine,
-            "notes": notes, "secs": raw.get("secs")}
+    return dict(summary, fit=[r["name"] for r in fit if r["name"].lower() not in cur], mine=mine, notes=notes)
 
 
 parse = last_json   # итог скрипта — последняя строка JSON (jsonline.py)

@@ -412,7 +412,7 @@ sshopen() {
 run() {
   local port=${1:-8790} A=$ST/app
   mkdir -p "$A"
-  tar -C "$ROOT" --exclude=./dev --exclude=./.git --exclude=./servers.json --exclude=./history.db --exclude=./backups \
+  tar -C "$ROOT" --exclude=./dev --exclude=./.git --exclude=./servers.json --exclude='./history.db*' --exclude='./hosted.bin*' --exclude=./backups \
       --exclude=./known_hosts --exclude=./__pycache__ --exclude=./jobs --exclude=./secrets -cf - . | tar -C "$A" -xf -
   [ -f "$A/servers.json" ] || cp "$ST/servers.json" "$A/"
   cd "$A"

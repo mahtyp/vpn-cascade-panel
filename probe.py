@@ -387,6 +387,41 @@ def inbound_tcp(protocol, stream, settings):
     return True
 
 
+def subscription_status(db, st, host, sid=None):
+    """Из той же базы, что и VLESS. Не отдаём адреса, subId или тексты ошибок загрузки."""
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"clients", "client_external_links", "client_inbounds"} <= tables:
+        return {}  # старая версия 3X-UI, доступна только сверка UUID
+    base = base_url(st, host)
+    now_ms = int(time.time() * 1000)
+    targets, links, sources = [], {}, {}
+    created = "c.created_at" if any(r[1] == "created_at" for r in db.execute("PRAGMA table_info(clients)")) else "0"
+    traffic = dict(db.execute("SELECT email,enable FROM client_traffics")) if "client_traffics" in tables else {}
+    for cid, email, sub, enabled, expiry, birth, inbound in db.execute(
+            f"SELECT c.id,c.email,c.sub_id,c.enable,c.expiry_time,{created},MAX(i.enable) FROM clients c "
+            "LEFT JOIN client_inbounds ci ON ci.client_id=c.id LEFT JOIN inbounds i ON i.id=ci.inbound_id "
+            "GROUP BY c.id"):
+        active = bool(enabled and inbound and traffic.get(email, True) and (not expiry or expiry <= 0 or expiry > now_ms))
+        if sid and active:
+            sources[email] = source_binding(f"{sid}:{cid}", host, email, (birth or 0) // 1000)
+        if base and re.fullmatch(r"[a-zA-Z0-9._~-]+", sub or ""):
+            targets.append((endpoint(base + sub), email, active))
+    for email, raw, enabled, expiry, fetched, failed in db.execute(
+            "SELECT c.email,l.value,l.enable,l.expiry_time,l.last_fetch_at,l.last_fetch_error "
+            "FROM client_external_links l JOIN clients c ON c.id=l.client_id WHERE l.kind='subscription'"):
+        if enabled == 0:
+            state = "disabled"
+        elif expiry and 0 < expiry <= now_ms:
+            state = "expired"
+        elif failed:
+            state = "failed"
+        else:
+            state = "ok" if fetched else "pending"
+        links.setdefault(email, []).append((endpoint(raw or ""), state))
+    return dict(targets=targets, links=links, sources=sources, off=st.get("subEnable") == "false",
+                unknown=not base and st.get("subEnable") != "false")
+
+
 def xui():
     db_path = "/etc/x-ui/x-ui.db"
     if not os.path.exists(db_path):
@@ -412,6 +447,11 @@ def xui():
             except ValueError:
                 pass
         out["clients_fp"] = fps
+        if globals().get("SUBS_HOST"):
+            try:
+                out["sub_routes"] = subscription_status(db, st, SUBS_HOST, globals().get("SUBS_ID"))
+            except (sqlite3.Error, ValueError, TypeError, AttributeError):
+                out["sub_routes"] = {"unknown": True}
         if st.get("subEnable", "true") != "false":
             out["sub"] = {"port": int(st.get("subPort") or 2096)}
         cert = st.get("subCertFile") or st.get("webCertFile")
@@ -1268,11 +1308,13 @@ def exit_info():
 
 # ------------------------------------------------------------------ фаервол: что слушает и что уже есть (только чтение)
 
-def fw_audit():
+def fw_audit(ports_only=False):
     out = {"listen": [], "awg": {}, "awg_server": [], "docker": [], "ssh_ports": [], "xui": None, "sudoku_port": None,
            "ufw": None, "firewalld": unit_active("firewalld"), "ipt": {}, "nft_lines": 0, "ip_forward": read("/proc/sys/net/ipv4/ip_forward").strip(),
            "default_if": "", "fwd_ok": []}
-    for line in sh("ss -Htulnp 2>/dev/null").splitlines():
+    code, sockets, _ = run("ss -Htulnp 2>/dev/null")
+    out["listen_ok"] = code == 0
+    for line in sockets.splitlines():
         f = line.split()
         if len(f) < 5:
             continue
@@ -1313,6 +1355,8 @@ def fw_audit():
         out["sudoku_port"] = json.loads(read("/etc/sudoku/config.json")).get("local_port")
     except Exception:
         pass
+    if ports_only:
+        return out
     if shutil.which("ufw"):
         st = sh("ufw status verbose 2>/dev/null")
         out["ufw"] = {"active": "Status: active" in st, "status": st[:3000],
@@ -1600,26 +1644,68 @@ def apt_locked():
     return False
 
 
+def apt_metadata():
+    # mtime берётся из Last-Modified зеркала и не показывает время запуска apt update.
+    files = glob.glob("/var/lib/apt/lists/*_InRelease") + glob.glob("/var/lib/apt/lists/*_Release")
+    security = [f for f in files if re.search(r"_dists_[^/]*-security_(?:In)?Release$", f, re.I)]
+
+    def latest(paths):
+        timestamps = []
+        for path in paths:
+            try:
+                timestamps.append(int(os.path.getmtime(path)))
+            except OSError:
+                pass
+        return max(timestamps, default=None)
+
+    return {"lists_at": latest(files), "security_at": latest(security),
+            "checked_at": latest(["/var/lib/apt/periodic/update-success-stamp",
+                                  "/var/lib/apt/periodic/update-stamp"])}
+
+
+def apt_security_info(meta, listing):
+    # Один и тот же подсчёт для окна обновлений и аудита, включая отложенные пакеты.
+    if not meta["lists_at"] or not listing.strip():
+        return None
+    now = time.time()
+
+    def age(ts):
+        return int((now - ts) / 3600) if ts and ts <= now + 60 else None
+
+    suites = re.findall(r"^[^/\s]+/(\S+)", listing, re.M)
+    return {"total": len(suites), "count": sum("security" in suite.lower() for suite in suites),
+            "age": age(meta["security_at"]), "checked": age(meta["checked_at"]), "index": meta["security_at"]}
+
+
 def pkgs_info(refresh=False):
     env = "LC_ALL=C DEBIAN_FRONTEND=noninteractive "
     out = {}
     if refresh:     # обновить списки пакетов — то же, что делает сама Ubuntu раз в сутки (apt-daily)
-        rc, _, err = run(env + "apt-get update -q -o DPkg::Lock::Timeout=60", 150)
+        rc, _, err = run(env + "apt-get update -q -o DPkg::Lock::Timeout=60 -o APT::Update::Error-Mode=any", 150)
+        # Старые APT могут завершаться кодом 0 при частичном сбое загрузки.
+        if rc == 0 and re.search(r"^W: (Failed to fetch|Some index files failed)", err, re.M):
+            rc = 1
         out["refresh_rc"] = rc
         if rc:
-            out["refresh_err"] = "не уложилось в 2,5 минуты" if rc == -9 else (err.strip().splitlines() or [""])[-1][:300]
-    sim = sh(env + "nice -n 10 apt-get -s -o Debug::NoLocking=1 --with-new-pkgs upgrade 2>/dev/null", 90)
+            return out
+    rc, sim, _ = run(env + "nice -n 10 apt-get -s -o Debug::NoLocking=1 --with-new-pkgs upgrade 2>/dev/null", 90)
+    if rc or not sim.strip():
+        out["list_error"] = True
+        return out
     inst = set(re.findall(r"^Inst (\S+)", sim, re.M))
     items = []
-    for line in sh(env + "apt list --upgradable 2>/dev/null", 60).splitlines():
+    rc, listing, _ = run(env + "apt list --upgradable 2>/dev/null", 60)
+    if rc or not listing.strip():
+        out["list_error"] = True
+    for line in listing.splitlines():
         m = re.match(r"^([^/\s]+)/(\S+)\s+(\S+)\s+\S+\s+\[upgradable from: ([^\]]+)\]", line)
         if m:
             name, suite, new, old = m.groups()
             items.append({"name": name, "suite": suite, "new": new, "old": old,
                           "held": name not in inst, "security": "security" in suite})
     out["items"] = items
-    lists = glob.glob("/var/lib/apt/lists/*_InRelease")
-    out["lists_at"] = int(max(os.path.getmtime(f) for f in lists)) if lists else None
+    out.update(apt_metadata())
+    out["security_info"] = apt_security_info(out, listing)
     out["reboot_required"] = os.path.exists("/var/run/reboot-required")
     out["reboot_pkgs"] = sorted(set(read("/var/run/reboot-required.pkgs").split()))
     out["kernel"] = os.uname().release

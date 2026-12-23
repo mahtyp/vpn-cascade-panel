@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/static/xterm.css">
 <script src="/static/xterm.js"></script>
 <script src="/static/addon-fit.js"></script>
+<script src="/static/qrcode.js"></script>
 <style>
 /* Hallmark, theme: Grid (by request: швейцарский стиль), shape: app screen, genre: editorial, deal: manual
  * critique: панель, в которой работают каждый день: белый лист и сине-чёрная краска, один гротеск, ультрамарин для того, что выбрано и где идёт трафик,
@@ -227,6 +228,12 @@ h2{margin:0;font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.015
 .tr{display:grid;grid-template-columns:1.3fr 1fr 1.15fr 1.3fr 1.7fr 1.45fr;gap:16px;padding:16px 16px;border-bottom:1px solid var(--line);align-items:center}
 .tr.th{padding:12px 16px;border-bottom:1px solid var(--border);color:var(--dim);font-size:13px;font-weight:500}
 .tr:last-child{border-bottom:0}
+.meter button.k{border:0;background:none;text-align:left;cursor:pointer;padding:0;font:inherit;text-decoration:underline dotted;text-underline-offset:3px}
+.meter button.k:hover{color:var(--accent)}
+#disk-body{display:flex;flex-direction:column;gap:14px;padding:16px 20px;overflow:auto}
+#disk-body summary{padding:6px 0}
+#disk-body .wz-row{padding:7px 0}
+#disk-msg:empty{display:none}
 .meter{display:flex;align-items:center;gap:8px;font-size:13px}.meter .k{width:34px;color:var(--muted)}.meter .t{flex-grow:1;height:4px;border-radius:0;background:var(--hover);overflow:hidden}.meter .n{width:36px;text-align:right;font-family:var(--mono);color:var(--soft)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{padding:2px 8px;border-radius:0;background:var(--awg-bg);color:var(--awg-fg);font-size:13px}
@@ -409,6 +416,226 @@ label{font-size:13px;line-height:18px}
   h1{font-size:36px;line-height:36px}main{padding:24px 16px 64px}}
 a.pill{text-decoration:none}a.pill:hover{text-decoration:underline;text-underline-offset:3px}
 @media (prefers-reduced-motion:reduce){a,.btn,.nav,.q-chip{transition:none}}
+/* Безопасность */
+.sec-body{display:flex;flex-direction:column;gap:20px}
+.sec-layout{display:grid;grid-template-columns:clamp(240px,25%,324px) minmax(0,1fr)}
+.sec-list{background:var(--surface-2);padding:16px 12px}
+.sec-list h3{margin:0 6px 12px}
+.sec-server{width:100%;display:flex;align-items:center;text-align:left;gap:10px;padding:12px 10px;border:none;background:none;color:var(--text);line-height:20px}
+.sec-server:hover{background:var(--hover)}
+.sec-server[aria-pressed=true]{background:linear-gradient(to right,var(--accent) 3px,var(--surface) 3px)}
+.sec-server strong{font-weight:600;display:block;overflow-wrap:anywhere}
+.sec-server .pill{margin-left:auto;white-space:normal}
+.sec-list .btn{width:100%;margin-top:16px}
+.sec-group{padding:10px 0;color:var(--soft)}
+.sec-group:not(:first-of-type){margin-top:16px}
+.sec-pages{padding:16px;justify-content:center}
+.sec-log .btn{margin-top:6px;white-space:nowrap}
+.sec-log table{min-width:740px}
+.dot.info{background:var(--accent)}
+.chips a.iss{text-decoration:none}
+.chips a.iss:hover{text-decoration:underline}
+.sec-server .muted{display:block;margin-top:3px}
+.sec-audit{min-width:0;padding:20px 24px}
+.sec-audit h2{overflow-wrap:anywhere}
+.sec-audit .row,.sec-log .head{justify-content:space-between}
+.sec-scopes{display:flex;gap:4px;flex-wrap:wrap}
+.sec-scopes button{min-height:32px;white-space:nowrap}
+.sec-audit summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:10px minmax(145px,1fr) minmax(130px,1fr) 108px 14px;gap:12px;align-items:center;padding:15px 0}
+.sec-audit summary::-webkit-details-marker{display:none}
+.sec-audit summary::after{content:"";height:7px;width:7px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px)}
+.sec-audit [open] summary::after{transform:rotate(225deg)}
+.sec-audit summary:hover,.sec-audit details[open] summary{color:var(--accent)}
+.sec-audit summary .pill{justify-self:start;white-space:normal;overflow-wrap:anywhere}
+.sec-audit details{border-top:1px solid var(--rule)}
+.sec-explain{margin:-3px 24px 18px 22px;color:var(--soft);overflow-wrap:anywhere;container-type:inline-size}
+.sec-explain p{margin:0}
+.sec-explain p+p{margin-top:6px}
+.sec-review{margin-top:14px;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.sec-review .btn{flex:none}
+.sec-review > span{flex:1 1 235px}
+.sec-reviewed summary .pill{color:var(--muted);background:var(--surface-2)}
+.sec-events{width:100%;margin-top:14px;table-layout:fixed;border-collapse:collapse;text-align:left;color:var(--text);font-variant-numeric:tabular-nums}
+.sec-events caption{text-align:left;font-weight:600;padding-bottom:8px}
+.sec-events th,.sec-events td{padding:10px 12px;vertical-align:top;overflow-wrap:anywhere}
+.sec-events th{font-weight:500;font-size:13px;line-height:18px;color:var(--muted);background:var(--surface-2)}
+.sec-events td{border-bottom:1px solid var(--rule)}
+.sec-events tbody tr:hover{background:var(--hover)}
+.sec-events th:first-child{width:150px}
+.sec-logins th:nth-child(2){width:165px}
+.sec-logins th:nth-child(3){width:140px}
+.sec-logins th:nth-child(4){width:112px}
+.sec-logins td:nth-child(2),.sec-logins td:last-child,.sec-authorized td:last-child{font-family:var(--mono);font-size:13px}
+.sec-logins td:last-child,.sec-authorized td:last-child{user-select:all;color:var(--soft)}
+@container (max-width:995px){
+  .sec-logins tr{display:grid;grid-template-columns:1.15fr 1.25fr 1.1fr .85fr}
+  .sec-logins th:nth-child(n){width:auto}
+  .sec-logins th:last-child{position:absolute;width:1px;height:1px;padding:0;clip-path:inset(50%)}
+  .sec-logins td:not(:last-child){border:0;padding-bottom:4px}
+  .sec-logins td:last-child{grid-column:1/-1;padding-top:0}
+  .sec-logins td:last-child::before{content:"Отпечаток ключа";margin-right:10px;color:var(--muted);font-family:var(--font-body)}
+}
+.sec-events.sec-diff th:first-child{width:50%}
+.sec-diff+p,.sec-diff+table{margin-top:14px}
+.sec-diff td{font-family:var(--mono);font-size:13px}
+.sec-inventory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:4px 20px;list-style:none;padding:0;max-height:240px;overflow:auto;margin:12px 0 0}
+.sec-inventory li{padding:5px 0;border-bottom:1px solid var(--rule)}
+.sec-explain a{display:block;margin-top:8px;width:fit-content}
+.sec-sub{padding:6px 0 18px;color:var(--muted)}
+.sec-log select{min-width:168px;width:auto;max-width:280px;padding:8px 12px}
+.sec-log table{width:100%;border-collapse:collapse;text-align:left;line-height:20px}
+.sec-log th,.sec-log td{padding:16px;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.sec-log thead th{white-space:nowrap;padding:12px 16px;color:var(--muted);font-size:13px;font-weight:500}
+.sec-log tbody th{background:var(--surface-2);padding:6px 16px;font-weight:500;font-size:13px}
+.sec-log tbody tr:last-child td{border:0}
+.sec-log td:first-child{width:80px;white-space:nowrap}
+.sec-log td:nth-child(2){min-width:148px}
+.sec-log td:nth-child(3){min-width:155px}
+.sec-log td:nth-child(5){min-width:200px}
+.sec-log td a{text-decoration:none;font-weight:500}
+.sec-log td a:hover{text-decoration:underline}
+.sec-log tbody tr:hover{background:color-mix(in srgb,var(--hover) 38%,transparent)}
+.sec-log td:nth-child(4){min-width:154px;color:var(--muted);padding-right:36px}
+.sec-log td:last-child{width:150px}
+.sec-log td:nth-child(5)::before{content:"→";color:var(--dim);margin-left:-26px;margin-right:12px}
+.sec-log .sec-next{display:block;margin-top:8px}
+@media(max-width:1180px){.sec-audit summary{grid-template-columns:10px minmax(125px,1fr) minmax(106px,1fr) 14px}.sec-audit time{display:none}.sec-audit{padding:16px}.sec-log td,.sec-log thead th{padding:12px}}
+.sub-table td{vertical-align:middle;padding-block:14px}
+.sub-table td:nth-child(-n+2){width:27%;overflow-wrap:anywhere;line-height:1.55}
+.sub-table td:nth-child(n+3){white-space:nowrap}
+.sub-table td:last-child,.sub-table th:last-child{padding-right:0;width:1%}
+.sub-ip-count{font:inherit;font-weight:600;min-width:36px;padding:6px;border:0;background:transparent;color:var(--accent);cursor:pointer;text-decoration:underline dotted;text-underline-offset:4px}
+.sub-ip-count:hover{background:var(--hover);text-decoration-style:solid}
+#sub-ips-body{overflow:auto;padding:16px;line-height:1.5}
+#sub-ips-body td{padding-block:12px;overflow-wrap:anywhere}
+#sub-ips-body td:first-child{width:26%}
+#sub-ips-body td:last-child{white-space:nowrap;padding-right:0}
+#sub-ips-body .note{border-top:1px solid var(--border);padding-top:12px}
+.sub-actions{display:flex;flex-flow:column;align-items:stretch;gap:6px}
+#sub-body{padding:16px;display:grid;gap:16px;overflow:auto;overflow-wrap:anywhere}
+#sub-body label.row,#sni-body label.row{flex-direction:row;gap:8px;cursor:pointer;color:var(--text);font-size:15px}
+#sub-body input[type=checkbox],#sni-body input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--field)}
+#sub-body ul{margin:6px 0 0;padding-left:22px}
+.hosted .between,.hosted .line,.hosted .actions{display:flex;align-items:center;gap:12px}
+.hosted .between{justify-content:space-between;flex-wrap:wrap}
+.hosted .line,.hosted .actions{flex-wrap:wrap}
+.hosted .actions{gap:8px}
+.hosted .btn.icon{height:34px;min-height:34px;width:34px;padding:0}
+.hosted .btn svg,.hosted .link svg,.hosted .dev svg,.hosted .sys svg{flex:none}
+.hosted .ai-tabs{align-items:center}
+.hosted .ai-tabs [role=tab]{font-weight:500;line-height:24px}
+.hosted .ai-tabs [aria-selected=true]{font-weight:600}
+.hosted .sys{display:flex;gap:8px;align-items:center;margin-left:auto;color:var(--muted);font-size:13px;background:none;border:0;padding:5px 0}
+.hosted .sys:hover,.hosted .link:hover{color:var(--accent)}
+.hosted .sys i,.hosted .st i{display:inline-block;width:7px;height:7px;background:var(--ok)}
+.hosted .sys i.err{background:var(--bad)}
+.hosted .sys i.wait{background:var(--warn)}
+.hosted .split{display:grid;grid-template-columns:clamp(236px,21vw,322px) minmax(0,1fr);background:var(--surface)}
+.hosted .rail{background:var(--surface-2);padding:20px 12px;min-width:0}
+.hosted .rail h3{margin:0 10px 15px}
+.hosted .dev{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;color:var(--text);padding:15px 11px;margin:2px 0;box-shadow:inset 3px 0 transparent}
+.hosted .dev:hover,.hosted .linkpad:hover{background:var(--hover)}
+.hosted .dev.chosen{box-shadow:inset 3px 0 var(--accent);background:var(--surface)}
+.hosted .dev svg{color:var(--muted)}
+.hosted .dev.chosen svg{color:var(--accent)}
+.hosted .dev strong{font-weight:600;display:block;overflow-wrap:anywhere;line-height:20px}
+.hosted .dev small{display:block;color:var(--muted);font-size:13px;line-height:18px;margin-top:3px}
+.hosted .dev>span{min-width:0}
+.hosted .dev .st{margin-left:auto;display:flex;align-items:center;padding:3px}
+.hosted .st.wait i{background:var(--warn)}
+.hosted .st.off i{background:transparent;outline:1px solid var(--dim)}
+.hosted .st.err i{background:var(--bad)}
+.hosted .rail .add{margin:14px 0 0;background:transparent;justify-content:center;border:1px solid var(--border-2);width:100%;min-height:40px}
+.hosted .pad{padding:24px;min-width:0}
+.hosted .topname{flex:1;min-width:185px}
+.hosted .topname h2{overflow-wrap:anywhere}
+.hosted .topname .line{gap:7px}
+.hosted .topname .meta{margin-top:5px}
+.hosted .meta{color:var(--muted);font-size:13px;line-height:19px}
+.hosted .lb{display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:500}
+.hosted .section{margin-top:24px}
+.hosted .linkbox{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hosted .secret{display:flex;align-items:center;flex:1;min-width:170px;height:40px;background:var(--bg);border-bottom:1px solid var(--muted);padding:0 4px 0 12px;gap:4px}
+.hosted .secret input{min-width:0;flex:1;font-family:var(--mono);font-size:13px;border:0;padding:0;background:transparent;color:var(--text)}
+.hosted .linkbox>.btn{min-height:40px}
+.hosted .t{border-collapse:collapse;width:100%;text-align:left}
+.hosted .t th,.hosted .t td{padding:11px 12px;vertical-align:middle;border-bottom:1px solid var(--border);line-height:21px}
+.hosted .t th{font-weight:500;font-size:13px;color:var(--muted);background:var(--surface-2);padding-block:8px}
+.hosted .t th:last-child,.hosted .t td:last-child{text-align:right}
+.hosted .t tbody tr:hover{background:color-mix(in srgb,var(--hover) 38%, transparent)}
+.hosted .t label,.hosted .check{display:flex;align-items:center;gap:11px;font-size:15px;color:var(--text);font-weight:500;cursor:pointer}
+.hosted input[type=checkbox]{width:16px;height:16px;margin:0;flex:none;accent-color:var(--accent)}
+.hosted .t .pill{font-weight:400}
+.hosted .t .muted{font-size:13px}
+.hosted .link{background:none;border:0;color:var(--accent);padding:0;display:inline-flex;gap:6px;align-items:center;text-align:left;font-weight:500}
+.hosted .link:hover{text-decoration:underline;text-underline-offset:3px}
+.hosted .link.weak{color:var(--muted)}
+.hosted .link.danger{color:var(--bad)}
+.hosted .t .link{font-weight:400}
+.hosted .t .link.weak:hover{color:var(--text)}
+.hosted .actions.end{justify-content:flex-end}
+.hosted .slim{margin-bottom:12px}
+.hosted .count{color:var(--muted);font-weight:400;font-size:14px}
+.hosted .ln{border-top:1px solid var(--border);padding-top:16px;margin-top:20px}
+.hosted .note{line-height:20px;font-size:13px;color:var(--muted);margin-top:10px}
+.hosted .hl{color:var(--accent)}
+.hosted .green{color:var(--ok)}
+.hosted .red{color:var(--bad)}
+.hosted .msgbar{margin-top:16px;padding:12px 14px;font-size:14px;line-height:20px;background:var(--warn-bg);color:var(--warn)}
+.hosted .msgbar.fail{background:var(--bad-bg);color:var(--bad)}
+.hosted .msgbar.good{background:var(--ok-bg);color:var(--ok)}
+.hosted .opts{gap:20px}
+.hosted .hostcols{display:grid;grid-template-columns:1fr 1fr}
+.hosted .hostcols>.pad+div{border-left:1px solid var(--border)}
+.hosted .fieldgrid{display:grid;grid-template-columns:1fr 100px;gap:14px}
+.hosted .fieldgrid>.wide{grid-column:span 2}
+.hosted .fieldgrid input,.hosted .fill{display:block;width:100%;color:var(--text);font-family:var(--font-body);height:40px;padding:8px 11px}
+.hosted .fieldgrid input{font-family:var(--mono);font-size:14px}
+.hosted .stack{display:flex;flex-direction:column;gap:14px}
+.hosted .listitem{display:flex;gap:14px;align-items:center;padding:11px 0;border-bottom:1px solid var(--border)}
+.hosted .listitem .num{font-family:var(--mono);font-size:13px;color:var(--muted)}
+.hosted .listitem .pill{margin-left:auto}
+.hosted .listitem .minor{font-size:13px;color:var(--muted)}
+.hosted .testkey{background:var(--bg);padding:10px 12px;overflow-wrap:anywhere;font:13px/21px var(--mono);user-select:all}
+#hosted-dialog .box{width:min(560px,100%);overflow-y:auto}
+#hosted-dialog .head{padding:18px 22px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+#hosted-dialog h3{overflow-wrap:anywhere}
+#hosted-dialog p{margin:0}
+#hosted-dialog .pad{padding:20px 22px}
+#hosted-dialog .bottom{padding:16px 22px;border-top:1px solid var(--border);justify-content:flex-end}
+#hosted-dialog .fieldgrid select{display:block;width:100%;height:40px}
+.hosted .qrpic{display:grid;place-items:center;background:white;width:230px;margin:0 auto}
+.hosted .qrpic svg{width:230px;height:230px}
+.hosted .center{text-align:center}
+.hosted .align-end{margin-left:auto}
+.hosted .nameclip{overflow-wrap:anywhere}
+.hosted .vscroll{overflow:auto}
+.hosted .btn.del{background:var(--bad);color:var(--on-mark)}
+.hosted .t label,.hosted label.check{flex-direction:row}
+.hosted input[type=checkbox]{min-height:0}
+.hosted .fieldgrid{grid-template-columns:minmax(0,1fr) 100px}
+.hosted .fieldgrid label,.hosted .fieldgrid input,.hosted .fill{min-width:0}
+.hosted .t .diff{margin-left:4px;line-height:18px;font-size:12px}
+.hosted .check,.hosted .t label{flex-direction:row}
+.hosted .t th:first-child{width:30%}
+.hosted .rail .add{margin-bottom:4px}
+.hosted .secret{font-size:13px;font-family:var(--mono);overflow-wrap:anywhere;min-height:40px;height:auto;justify-content:space-between}
+.hosted .stack .btn{align-self:flex-start}
+.hosted .link:disabled{opacity:.5}
+.hosted .sys{max-width:35%;overflow-wrap:anywhere}
+.hosted .t td{overflow-wrap:anywhere}
+.hosted .t .pill{white-space:normal}
+.hosted .lb{margin-bottom:2px}
+.hosted .btn.del:hover:not(:disabled){background:var(--bad);color:var(--on-mark)}
+@media(max-width:1300px){
+.hosted .split{grid-template-columns:235px minmax(0,1fr)}
+.hosted .pad{padding:18px}.hosted .dev{gap:7px}.hosted .opts{gap:12px}
+}
+@media(max-width:1160px){
+.hosted .hostcols,.hosted .split{display:block}
+.hosted .rail{display:flex;align-items:center;gap:4px;overflow:auto;padding:8px}
+.hosted .rail h3{display:none}.hosted .rail .add,.hosted .rail .dev{flex:none;width:auto;margin:0}
+}
 </style>
 </head>
 <body>
@@ -430,7 +657,7 @@ a.pill{text-decoration:none}a.pill:hover{text-decoration:underline;text-underlin
     <a class="nav" href="#/quality" data-page="quality"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M168,72V200a8,8,0,0,1-16,0V72a8,8,0,0,1,16,0Zm32-48a8,8,0,0,0-8,8V200a8,8,0,0,0,16,0V32A8,8,0,0,0,200,24Zm-80,80a8,8,0,0,0-8,8v88a8,8,0,0,0,16,0V112A8,8,0,0,0,120,104ZM80,144a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V152A8,8,0,0,0,80,144ZM40,184a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-8A8,8,0,0,0,40,184Z"/></svg>Связь</a>
     <a class="nav" href="#/awg" data-page="awg"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M176,160a39.89,39.89,0,0,0-28.62,12.09l-46.1-29.63a39.8,39.8,0,0,0,0-28.92l46.1-29.63a40,40,0,1,0-8.66-13.45l-46.1,29.63a40,40,0,1,0,0,55.82l46.1,29.63A40,40,0,1,0,176,160Zm0-128a24,24,0,1,1-24,24A24,24,0,0,1,176,32ZM64,152a24,24,0,1,1,24-24A24,24,0,0,1,64,152Zm112,72a24,24,0,1,1,24-24A24,24,0,0,1,176,224Z"/></svg>Протоколы</a>
     <a class="nav" href="#/addr" data-page="addr"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M207.06,72.67A111.24,111.24,0,0,0,128,40h-.4C66.07,40.21,16,91,16,153.13V176a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V152A111.25,111.25,0,0,0,207.06,72.67ZM224,176H119.71l54.76-75.3a8,8,0,0,0-12.94-9.42L99.92,176H32V153.13c0-3.08.15-6.12.43-9.13H56a8,8,0,0,0,0-16H35.27c10.32-38.86,44-68.24,84.73-71.66V80a8,8,0,0,0,16,0V56.33A96.14,96.14,0,0,1,221,128H200a8,8,0,0,0,0,16h23.67c.21,2.65.33,5.31.33,8Z"/></svg>Качество</a>
-    <a class="nav" href="#/fw" data-page="fw"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,48H32a8,8,0,0,0-8,8V200a8,8,0,0,0,8,8H224a8,8,0,0,0,8-8V56A8,8,0,0,0,224,48ZM88,144V112h80v32Zm-48,0V112H72v32Zm144-32h32v32H184Zm32-16H136V64h80ZM120,64V96H40V64ZM40,160h80v32H40Zm96,32V160h80v32Z"/></svg>Фаервол</a>
+    <a class="nav" href="#/security" data-page="security"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2 3.5 5v6c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V5Z"/><path d="m8 11 3 3 5-5"/></svg>Безопасность</a>
     <a class="nav" href="#/ai" data-page="ai"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,144a15.78,15.78,0,0,1-10.42,14.94L146,178l-19,51.62a15.92,15.92,0,0,1-29.88,0L78,178l-51.62-19a15.92,15.92,0,0,1,0-29.88L78,110l19-51.62a15.92,15.92,0,0,1,29.88,0L146,110l51.62,19A15.78,15.78,0,0,1,208,144ZM152,48h16V64a8,8,0,0,0,16,0V48h16a8,8,0,0,0,0-16H184V16a8,8,0,0,0-16,0V32H152a8,8,0,0,0,0,16Zm88,32h-8V72a8,8,0,0,0-16,0v8h-8a8,8,0,0,0,0,16h8v8a8,8,0,0,0,16,0V96h8a8,8,0,0,0,0-16Z"/></svg>Аналитика</a>
     <a class="nav" href="#/servers" data-page="servers"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216.57,39.43A80,80,0,0,0,83.91,120.78L28.69,176A15.86,15.86,0,0,0,24,187.31V216a16,16,0,0,0,16,16H72a8,8,0,0,0,8-8V208H96a8,8,0,0,0,8-8V184h16a8,8,0,0,0,5.66-2.34l9.56-9.57A79.73,79.73,0,0,0,160,176h.1A80,80,0,0,0,216.57,39.43ZM224,98.1c-1.09,34.09-29.75,61.86-63.89,61.9H160a63.7,63.7,0,0,1-23.65-4.51,8,8,0,0,0-8.84,1.68L116.69,168H96a8,8,0,0,0-8,8v16H72a8,8,0,0,0-8,8v16H40V187.31l58.83-58.82a8,8,0,0,0,1.68-8.84A63.72,63.72,0,0,1,96,95.92c0-34.14,27.81-62.8,61.9-63.89A64,64,0,0,1,224,98.1ZM192,76a12,12,0,1,1-12-12A12,12,0,0,1,192,76Z"/></svg>Серверы и пароли</a>
     <a class="nav" href="#/new" data-page="new"><svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,176H48V48H208V208Zm-32-80a8,8,0,0,1-8,8H136v32a8,8,0,0,1-16,0V136H88a8,8,0,0,1,0-16h32V88a8,8,0,0,1,16,0v32h32A8,8,0,0,1,176,128Z"/></svg>Новый сервер</a>
@@ -444,10 +671,45 @@ a.pill{text-decoration:none}a.pill:hover{text-decoration:underline;text-underlin
     <button class="btn" data-act="chart-range" data-h="24">24 ч</button><button class="btn" data-act="chart-range" data-h="168">7 дней</button><button class="btn" data-act="chart-range" data-h="720">30 дней</button>
     <button class="btn" data-act="close-modal" aria-label="Закрыть">✕</button></div>
   <div id="chart-body" style="padding:16px 16px"></div></div></dialog>
+<dialog class="modal" id="disk-modal" aria-labelledby="disk-title"><div class="box" style="width:min(680px,100%)">
+  <div class="head"><h3 id="disk-title" style="flex:1">Диск и очистка</h3>
+    <button class="btn" data-act="close-disk" aria-label="Закрыть">✕</button></div>
+  <div id="disk-body" aria-live="polite"></div></div></dialog>
 <dialog class="modal" id="pkg-modal" aria-labelledby="pkg-title"><div class="box" style="width:min(980px,100%)">
   <div class="head"><h3 id="pkg-title" style="flex-grow:1">Обновления</h3>
+    <button class="btn sm" data-act="disk-pkgs">Диск и очистка</button>
     <button class="btn" data-act="close-pkgs" aria-label="Закрыть">✕</button></div>
   <div id="pkg-body" style="overflow:auto"></div></div></dialog>
+<dialog class="modal" id="sub-ips-modal" aria-labelledby="sub-ips-title"><div class="box" style="width:min(960px,100%)">
+  <div class="head"><h3 id="sub-ips-title" style="flex-grow:1;overflow-wrap:anywhere"></h3>
+    <button class="btn sm" data-act="sub-ips-refresh">Обновить</button>
+    <button class="btn" data-act="sub-ips-close" aria-label="Закрыть">✕</button></div>
+  <div id="sub-ips-body" aria-live="polite"></div></div></dialog>
+<dialog class="modal hosted" id="hosted-dialog" aria-labelledby="hosted-title"><div class="box"></div></dialog>
+<dialog class="modal" id="sub-modal" aria-labelledby="sub-title"><div class="box" style="width:min(600px,100%)">
+  <div class="head"><h3 id="sub-title" style="flex-grow:1">Перевыпуск подписки</h3>
+    <button class="btn" data-act="sub-close" aria-label="Закрыть">✕</button></div>
+  <div id="sub-body"></div>
+  <div class="row" style="padding:12px 16px;border-top:1px solid var(--border);justify-content:flex-end">
+    <button class="btn" data-act="sub-close">Отмена</button>
+    <button class="btn primary" id="sub-next" data-act="sub-next">Показать план</button>
+  </div></div></dialog>
+<dialog class="modal" id="sni-modal" aria-labelledby="sni-title"><div class="box" style="width:min(640px,100%)">
+  <div class="head"><h3 id="sni-title" style="flex-grow:1">Смена сайта REALITY</h3>
+    <button class="btn" data-act="sni-close" aria-label="Закрыть">✕</button></div>
+  <div id="sni-body" style="padding:16px;overflow:auto;display:grid;gap:14px;overflow-wrap:anywhere" aria-live="polite"></div>
+  <div class="row" style="padding:12px 16px;border-top:1px solid var(--border);justify-content:flex-end">
+    <button class="btn" data-act="sni-close">Отмена</button>
+    <button class="btn primary" id="sni-start" data-act="sni-start" disabled>Сменить Target и SNI</button>
+  </div></div></dialog>
+<dialog class="modal" id="rotate-modal" aria-labelledby="rotate-title"><div class="box" style="width:min(620px,100%)">
+  <div class="head"><h3 id="rotate-title" style="flex-grow:1">Смена ключей канала</h3>
+    <button class="btn" data-act="rotate-close" aria-label="Закрыть">✕</button></div>
+  <div id="rotate-body" style="padding:16px;overflow:auto;display:grid;gap:14px"></div>
+  <div class="row" style="padding:12px 16px;border-top:1px solid var(--border);justify-content:flex-end">
+    <button class="btn" data-act="rotate-close">Отмена</button>
+    <button class="btn primary" id="rotate-start" data-act="rotate-start" disabled>Сменить ключи</button>
+  </div></div></dialog>
 <dialog class="modal" id="job-modal" aria-labelledby="job-title"><div class="box" style="width:min(980px,100%)">
   <div class="head"><h3 id="job-title" style="flex-grow:1">Задача</h3>
     <button class="btn" data-act="close-job" aria-label="Закрыть">✕</button></div>
@@ -588,9 +850,8 @@ function serverIssues(s) {
   const d = st.data, sy = d.system || {};
   if (sy.reboot_required) out.push(["нужна перезагрузка", "warn", "pkgs"]);
   const T = S.settings;
-  if (sy.disk >= T.disk_bad) out.push(["диск " + sy.disk + "%", "bad"]); else if (sy.disk_free_gb != null && sy.disk_free_gb < T.disk_free_gb) out.push(["свободно " + sy.disk_free_gb + " ГБ", "warn"]);
+  if (sy.disk >= T.disk_bad) out.push(["диск " + sy.disk + "%", "bad", "disk", "Диск и очистка"]); else if (sy.disk_free_gb != null && sy.disk_free_gb < T.disk_free_gb) out.push(["свободно " + sy.disk_free_gb + " ГБ", "warn", "disk", "Диск и очистка"]);
   if (sy.mem >= T.mem_bad) out.push(["память " + sy.mem + "%", "warn"]);
-  if (sy.updates) out.push(["обновлений: " + sy.updates, "info", "pkgs"]);
   for (const [u, a] of Object.entries(d.services || {})) if (!a) out.push([u + " не работает", "bad"]);
   const e = d.entry;
   if (e) {
@@ -616,7 +877,7 @@ function serverIssues(s) {
       + "(сканер, проверка ТСПУ), Xray показывает этот сайт. Нажмите — раздел «Качество»: там соседи, под которых можно маскироваться вместо него.";
     if (!m.ok) out.push(["маскировка: " + m.sni + " — " + (MASK_ERR[m.err] || "не открывается") + ", клиенты не подключатся", "bad", "mask",
       tip + (m.why ? " Ошибка: " + m.why + "." : "") + " Reality при каждом подключении обращается к этому сайту — пока он недоступен с сервера, "
-      + "через этот вход не подключится никто. Поменяйте в 3X-UI target и SNI на живой сайт (в serverNames старое имя можно оставить, пока не обновите подписки)."]);
+      + "через этот вход не подключится никто. В «Качестве» выберите подходящий сайт и нажмите «Установить SNI»."]);
     else if (m.tls !== "TLSv1.3" || m.alpn !== "h2") out.push(["маскировка: у " + m.sni + " нет " + (m.tls !== "TLSv1.3" ? "TLS 1.3" : "h2"), "warn", "mask",
       tip + " Reality нужен сайт с TLS 1.3 и h2, иначе маскировка выдаёт себя."]);
     else if (m.days != null && m.days < 7) out.push(["маскировка: у " + m.sni + " сертификат на " + Math.max(0, m.days) + " дн", "warn", "mask",
@@ -643,8 +904,9 @@ function serverIssues(s) {
     else if (ru.ok) out.push(["ру: не проверить", "info", "", how + " Сайт не показал ни адрес входа, ни адрес выхода."]);
     else out.push(["ру: не проверить", "info", "", how + " Сейчас: " + (ru.err || "сбой") + "."]);
   }
-  const miss = s.role === "entry" && ((S.principle || {})[s.id] || {}).client;
-  if (miss && miss.lvl === "warn") out.push([miss.text.split(" — ")[0], "warn", "", miss.text + ". Добавьте их в 3X-UI этого входа с теми же UUID (или уберите на основном, если они больше не нужны)."]);
+  const sub = s.role === "entry" && ((S.principle || {})[s.id] || {}).subscription;
+  if (sub) out.push([sub.text, sub.lvl === "warn" ? "warn" : "info", "", sub.text +
+    ". Проверьте состав в «Протоколы → Подписки». Обновите общую подписку в приложении, затем запустите полную проверку серверов."]);
   const pc = s.role === "entry" && (S.pce2e || {})[s.id];
   if (pc && pc.skip) out.push(["с ПК: не проверить", "warn", "", pc.err || ""]);
   else if (pc) {
@@ -858,7 +1120,7 @@ function renderOverview() {
       : st.ok ? `<span class="pill ok sm" style="display:inline-flex;align-items:center;gap:8px"><span class="dot ok" style="width:7px;height:7px"></span>в сети</span>`
       : `<span class="pill bad sm">нет связи</span>`;
     const meters = sy ? [["CPU", sy.cpu, S.settings.cpu_warn, S.settings.cpu_bad], ["RAM", sy.mem, S.settings.mem_warn, S.settings.mem_bad], ["Диск", sy.disk, S.settings.disk_warn, S.settings.disk_bad]].map(([k, v, w, b]) =>
-      `<div class="meter"><span class="k">${k}</span><div class="t"><div class="fill" style="width:${v ?? 0}%;background:${meterColor(v, w, b)}"></div></div><span class="n">${v ?? "—"}%</span></div>`).join("") : `<span class="sm dim">—</span>`;
+      `<div class="meter">${k === "Диск" ? `<button class="k" data-act="disk" data-id="${esc(s.id)}" title="Диск и очистка">Диск</button>` : `<span class="k">${k}</span>`}<div class="t"><div class="fill" style="width:${v ?? 0}%;background:${meterColor(v, w, b)}"></div></div><span class="n">${v ?? "—"}%</span></div>`).join("") : `<span class="sm dim">—</span>`;
     h += `<div class="tr" data-sid="${esc(s.id)}"><div class="namecell"><span class="grip" data-drag title="Перетащите, чтобы поменять порядок" aria-hidden="true">${GRIP}</span><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-weight:600">${esc(s.name)}</span>
         <span class="mono" style="font-size:13px;color:var(--soft)">${esc(s.host)}</span><span class="sm dim">${esc(sy ? sy.hostname : "")}</span>
         <span style="padding-top:8px"><span class="row" style="gap:8px">${s.has_password ? `<button class="btn sm" style="min-height:30px;padding:0 12px;align-self:flex-start" data-act="term" data-id="${esc(s.id)}" aria-label="Консоль ${esc(s.name)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></svg>консоль</button>` : ""}<button class="btn sm" style="min-height:30px;padding:0 12px" data-act="edit-server" data-id="${esc(s.id)}" aria-label="Изменить ${esc(s.name)}" title="Изменить адрес, название, роль"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>изменить</button></span></span></div></div>
@@ -871,7 +1133,7 @@ function renderOverview() {
         ${st && st.ok && st.data.web && st.data.web.openable ? `<a class="btn sm" style="min-height:30px;padding:0 12px;text-decoration:none" href="/xui/open?id=${encodeURIComponent(s.id)}" target="_blank" rel="noopener" title="Открыть веб-панель 3X-UI этого сервера через SSH — даже если она закрыта из интернета">3X-UI</a>` : ""}</span></div>
       <div style="display:flex;flex-direction:column;gap:4px">${meters}${sy ? hwLines(sy) : ""}</div>
       <div class="chips">${serverChips(s).map(([l, c, act, tip]) => act ? `<button class="chip ${c}" style="cursor:pointer;font:inherit;font-size:13px;border:0" data-act="${act}" data-id="${esc(s.id)}" title="${esc(tip)}" ${isRun("xui:" + s.id) ? "disabled" : ""}>${esc(l)}</button>` : `<span class="chip ${c}"${tip ? ` title="${esc(tip)}"` : ""}>${esc(l)}</span>`).join("")}</div>
-      <div class="chips">${serverIssues(s).map(([l, c, act, tip]) => act ? `<button class="iss ${c}" data-act="${act}" data-id="${esc(s.id)}" title="${esc(tip || "Открыть: какие обновления, можно ли ставить, установить")}" ${act.startsWith("xui") && isRun("xui:" + s.id) || act === "acme-80" && isRun("acme:" + s.id) ? "disabled" : ""}>${esc(l)}</button>` : `<span class="iss ${c}"${tip ? ` title="${esc(tip)}" style="cursor:help"` : ""}>${esc(l)}</span>`).join("")}</div></div>`;
+      <div class="chips">${securityBadge(s)}${serverIssues(s).map(([l, c, act, tip]) => act ? `<button class="iss ${c}" data-act="${act}" data-id="${esc(s.id)}" title="${esc(tip || "Открыть: какие обновления, можно ли ставить, установить")}" ${act.startsWith("xui") && isRun("xui:" + s.id) || act === "acme-80" && isRun("acme:" + s.id) ? "disabled" : ""}>${esc(l)}</button>` : `<span class="iss ${c}"${tip ? ` title="${esc(tip)}" style="cursor:help"` : ""}>${esc(l)}</span>`).join("")}</div></div>`;
   }
   h += `</div></div></section>`;
 
@@ -935,17 +1197,19 @@ function driftCard() {
   const P = S.principle || {}, ents = entriesOf().filter((e) => P[e.id]);
   const cell = (c) => !c ? `<span class="pill sm">нет данных</span>`
     : `<span class="pill sm ${c.lvl === "ok" ? "ok" : c.lvl === "none" ? "" : c.lvl}" title="${esc(c.text)}">${c.lvl === "ok" ? "✓" : c.lvl === "none" ? "…" : c.lvl === "bad" ? "сбой" : "не так"}</span><span class="sm muted">${esc(c.text)}</span>`;
-  const badN = ents.filter((e) => ["client", "ru", "world"].some((k) => P[e.id][k] && ["bad", "warn"].includes(P[e.id][k].lvl))).length;
+  const badN = ents.filter((e) => ["client", "ru", "world", "subscription"].some((k) => P[e.id][k] && ["bad", "warn"].includes(P[e.id][k].lvl))).length;
+  const waiting = ents.some(e => P[e.id].subscription?.lvl === "none");
   let h = `<section class="card" id="drift-box"><div class="head"><h3>Схема входов</h3>
     <span class="sm muted">клиент → вход → российское напрямую, зарубежное через выход</span>
-    ${ents.length ? `<span class="pill sm ${badN ? "warn" : "ok"}">${badN ? "не по схеме: " + badN : "все по схеме ✓"}</span>` : ""}</div>
-    <div class="sm muted" style="padding:12px 16px 0">Проверяется живым трафиком при каждой полной проверке: временный клиент Xray на входе открывает зарубежный и российский сайт «ваш адрес», а с этого компьютера — подключение, как у телефона. Чем входы отличаются в настройках, здесь неважно.</div>`;
+    ${ents.length ? `<span class="pill sm ${badN ? "warn" : waiting ? "info" : "ok"}">${badN ? "не по схеме: " + badN : waiting ? "подписки проверены частично" : "все по схеме ✓"}</span>` : ""}</div>
+    <div class="sm muted" style="padding:12px 16px 0">Проверяется живым трафиком при каждой полной проверке: временный клиент Xray на входе открывает зарубежный и российский сайт «ваш адрес», а с этого компьютера — подключение, как у телефона. Для сборных подписок учитываются ссылки на резервы и последняя загрузка в 3X-UI.</div>`;
   if (!ents.length) h += `<div class="empty">Появится после полной проверки.</div>`;
   for (const e of ents) {
     const r = P[e.id];
     h += `<div class="rsv">${esc(e.name)}${e.group ? `<span class="pill sm">отдельная связка</span>` : ""}</div>
       <div style="display:grid;grid-template-columns:140px 1fr;gap:8px 12px;padding:0 16px 12px;align-items:baseline">
       <span class="sm">Клиент → вход</span><span class="row" style="gap:8px">${cell(r.client)}</span>
+      ${r.subscription ? `<span class="sm">Подписка</span><span class="row" style="gap:8px">${cell(r.subscription)}</span>` : ""}
       <span class="sm">Российское</span><span class="row" style="gap:8px">${cell(r.ru)}</span>
       <span class="sm">Зарубежное</span><span class="row" style="gap:8px">${cell(r.world)}</span></div>`;
   }
@@ -1161,7 +1425,8 @@ function renderSettings() {
     <div class="msg" id="abuse-msg" style="padding:0"></div></div></section>`;
   if (st.port !== S.port_now) h += `<div class="banner">Панель сейчас работает на порту ${S.port_now}, в настройках — ${esc(st.port)}. Чтобы перейти: меню значка в трее → «Выход», потом start.bat.</div>`;
   for (const g of groups) {
-    const anchor = g.items.some((f) => f.key === "backup_server") ? ' id="backup-settings" tabindex="-1"' : "";
+    const anchor = g.items.some((f) => f.key === "backup_server") ? ' id="backup-settings" tabindex="-1"' :
+      g.items.some(f => f.key === "security_hours") ? ' id="security-settings" tabindex="-1"' : "";
     h += `<section class="card"><div class="head"><h3${anchor}>${esc(g.name)}</h3></div><div class="form setform${g.name === "Проверки" ? " setform-aligned" : ""}">`;
     for (const f of g.items) {
       const v = st[f.key] ?? f.default, id = "set-" + f.key, hint = `<span class="sm dim">${f.help ? esc(f.help) + " " : ""}Стандартно: ${esc(fmtD(f))}.</span>`;
@@ -1188,7 +1453,8 @@ function renderSettings() {
 }
 
 function scrollSettings() {
-  const heading = location.hash === "#/settings/backup" ? $("#backup-settings") : null;
+  const heading = location.hash === "#/settings/backup" ? $("#backup-settings") :
+    location.hash === "#/settings/security" ? $("#security-settings") : null;
   if (heading) {
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: "start", behavior: "instant" });
@@ -1733,7 +1999,9 @@ async function jmPoll() {
   r.log = (j.log || []).concat(r.log || []);
   JM.job = r;
   if (r.status === "run") jmTimer = setTimeout(jmPoll, 2000);
-  else { S = await api("/api/state"); render(); }
+  else { S = await api("/api/state"); render(); if (r.kind === "reality") renderAddr();
+    if (r.kind === "rotate" && page === "awg") awgLoad();
+    if (["subscriptions", "reality"].includes(r.kind) && page === "awg" && AWG.tab === "subscriptions") subsLoad(); }
   renderJob();
 }
 // «Как видят адрес»: итог ipcheck.summarize
@@ -1785,7 +2053,7 @@ function geoView(g, at, fold) {
 const AWG = { data: null, loading: false, err: "", idx: {}, timer: null, tab: "map", testing: false, tested: false, invOpen: new Set() };
 const AWG_OBF = ["Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4", "H1", "H2", "H3", "H4", "I1", "I2", "I3", "I4", "I5",
   "HeaderProtectionKey", "ContentPaddingAddition", "RandomTrailers", "DisableCookies", "RekeyAfterTime", "RejectAfterTime", "KeepaliveTimeout"];
-function awgEnter() { renderAwg(); if (!AWG.data && !AWG.loading) awgLoad(); }
+function awgEnter() { if (AWG.tab === "subscriptions") subsLoad(); else renderAwg(); if (!AWG.data && !AWG.loading) awgLoad(); }
 async function awgLoad() {
   AWG.loading = true; AWG.err = ""; renderAwg();
   try { const r = await api("/api/proto", {}); if (r.error) AWG.err = r.error; else { AWG.data = r; mapRates(r); } } catch (e) { AWG.err = "панель не ответила: " + e.message; }
@@ -1875,9 +2143,526 @@ function protoState(e, ln, tests) {       // [класс, слово, подро
   if (r) return r.status === "ok" ? ["ok", "работает", r.ms ? r.ms + " мс" : ""] : r.status === "warn" ? ["warn", "медленно", r.ms ? r.ms + " мс" : ""] : ["bad", "не работает", r.error || ""];
   return ["", "не проверялся", ""];
 }
+let rotationOffer = null;
+async function rotationPlan(button) {
+  const request = rotationOffer = {};
+  const body = $("#rotate-body"), start = $("#rotate-start");
+  start.disabled = true;
+  body.textContent = "Проверяю состав связки…";
+  showModal("#rotate-modal");
+  try {
+    const plan = await api("/api/rotate-plan", {entry:button.dataset.id, exit:button.dataset.exit, key:button.dataset.key});
+    if (rotationOffer !== request) return;
+    if (plan.error) { body.textContent = plan.error; return; }
+    rotationOffer = plan;
+    const shared = plan.kind === "Sudoku";
+    body.innerHTML = `<div class="row"><span class="pill blue">${esc(plan.kind)}</span><b>${esc(plan.entries.join(", "))} → ${esc(plan.exit)}</b></div>
+      <div>${shared ? "Поменяем основной ключ Sudoku на выходе и ключ подключения на всех указанных входах. Перезапустятся Sudoku и Mihomo. На время перезапуска могут прерваться и другие подключения через Mihomo."
+        : "Поменяем пару ключей входа " + esc(plan.key.split(":")[1]) + " и общий ключ этого туннеля. На выходе заменим только соответствующего клиента AWG. Возможен короткий перерыв связи."}</div>
+      ${shared ? '<div class="banner">Устройства и серверы вне панели со старыми ключами потеряют доступ. Их потребуется настроить вручную.</div>' : ""}
+      <div class="sm muted">До и после замены проверим адрес выхода через каждый указанный канал. При ошибке панель попробует вернуть старые ключи. Для сервера с посторонним доступом сначала восстановите доверие к системе.</div>
+      <label class="row"><input type="checkbox" id="rotate-accept"> ${shared ? "Список входов проверен, остальные клиенты отключатся" : "Подтверждаю замену ключей этого канала"}</label>`;
+    $("#rotate-accept").onchange = e => { start.disabled = !e.target.checked; };
+  } catch { body.textContent = "Не удалось получить план. Откройте его заново."; }
+}
+async function rotationStart() {
+  const plan = rotationOffer;
+  if (!plan?.token || !$("#rotate-accept")?.checked) return;
+  rotationOffer = null;
+  $("#rotate-start").disabled = true;
+  $("#rotate-body").textContent = "Запускаю задачу…";
+  try {
+    const r = await api("/api/rotate", {token:plan.token, confirm:true});
+    closeModal("#rotate-modal");
+    if (r.error) { toast(r.error, "bad"); return; }
+    openJob(r.job, "Смена ключей " + plan.kind + " → " + plan.exit);
+    schedule(0);
+  } catch { closeModal("#rotate-modal"); schedule(0); toast("Ответ потерян. Проверьте последнюю смену ключей перед повтором.", "bad"); }
+}
+// Список запрашивается только при открытии вкладки и вручную. Адреса в нём отсутствуют.
+// Управление файлами на хостинге. Секретные URL запрашиваются отдельно и не входят в модель страницы.
+const Hosted = (() => {
+const dialog=$("#hosted-dialog"), box=$(".box",dialog);
+const paths={
+ phone:'M6 2h12v20H6z M11 19h2', pc:'M2 4h20v13H2z M12 17v4 M7 21h10',tv:'M2 6h20v14H2z M8 2l4 4 4-4 M7 22h10',
+ copy:'M9 9h12v12H9z M15 6V3H3v12h3',qr:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h-3z M21 14v4 M14 21h3 M21 21h-1',
+ eye:'M2 12Q12 -3 22 12Q12 27 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',hide:'M3 3l18 18 M9 5Q17 4 22 12l-3 4 M5 8l-3 4Q8 21 16 18',
+ plus:'M4 12h16 M12 4v16',close:'M5 5l14 14M19 5L5 19',edit:'M15 5l4 4 M3 21l5-1L21 7l-4-4L4 16z',upload:'M12 16V3M6 9l6-6 6 6M3 15v6h18v-6',
+ rotate:'M3 10a9 9 0 0 1 16-4l2 3M21 3v6h-6 M21 14a9 9 0 0 1-16 4l-2-3M3 21v-6h6',
+ moon:'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11z',sun:'M17 12a5 5 0 1 0-10 0 5 5 0 0 0 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+ stop:'M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0M6 6l12 12',time:'M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0M12 6v6l4 2',
+ next:'M9 5l7 7-7 7',test:'M4 12l5 5L20 6'
+};
+const svg=(p,n=17)=>p?`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[p]}"/></svg>`:'';
+const btn=(a,t,p='',cl='btn',attrs='')=>`<button type="button" class="${cl}" data-hs="${a}" ${attrs}>${svg(p)}${t}</button>`;
+const icon=(a,t,p)=>btn(a,'',p,'btn icon',`aria-label="${t}" title="${t}"`);
+const pill=(t,c='')=>`<span class="pill ${c}">${t}</span>`;
+const pages={mine:'Мои подписки',clients:'Клиенты 3X-UI',hosting:'Хостинг'};
+const apps={'Streisand':'phone','v2rayN':'pc','v2rayNG':'tv','Happ':'phone','Другое':'phone'};
+let data, selected, tab="mine", fault="", busy="", form=null, verified=false, callback, testError="", testedPin="";
+const drafts=new Map();
+const when=t=>new Date(t*1000).toLocaleString("ru-RU",{dateStyle:"short",timeStyle:"short"});
+const current=()=>data?.devices.find(x=>x.id===selected)||data?.devices[0];
+const clients=()=>SUBS.data?.servers.flatMap(s=>s.clients.map(c=>({...c,server:s.name})))||[];
+const usable=c=>c?.active&&c.editable&&c.protocols.join()==="vless";
+const picked=x=>drafts.get(x.id)??x.want;
+const dirty=x=>JSON.stringify(picked(x))!==JSON.stringify(x.live);
+const linked=k=>(data?.devices||[]).filter(x=>x.live.includes(k));
+const intervalLabel=h=>h===0?"Не передавать":h===1?"Каждый час":h===24?"Раз в сутки":h===48?"Раз в двое суток":
+  "Каждые "+h+" "+plural(h,"час","часа","часов");
+function status(x){
+  if(x.pending)return ["Нужна сверка","bad","err"];
+  if(x.error)return ["Ошибка","bad","err"];
+  if(x.revoked)return ["Отозвана","","off"];
+  if(!x.active)return ["Черновик","","off"];
+  if(x.stale||dirty(x))return ["Есть изменения","warn","wait"];
+  return ["Опубликовано","ok",""];
+}
+async function loadHosted(){
+  if(busy)return;
+  try{
+    const r=await api("/api/hosted",{action:"list"});
+    if(busy)return;
+    data=r.data;
+    fault=r.error||"";
+  }catch{fault="Не удалось загрузить список устройств.";data=null;}
+}
+function html(){
+  const tabs=`<div class="hosted"><div class="ai-tabs" role="tablist" aria-label="Подписки">
+    ${Object.entries(pages).map(([k,t])=>btn(k,t,"","",`role="tab" aria-selected="${tab===k}"`)).join("")}
+    ${data?.domain?`<button class="sys" data-hs="hosting"><i></i>${esc(data.domain)}${svg("next",14)}</button>`:""}</div></div>`;
+  if(tab==="clients")return tabs+subsHtml();
+  if(!data)return tabs+`<div class="empty">${esc(fault||"Читаю подписки…")}</div>`;
+  return tabs+`<div class="hosted">${busy?`<div class="slim banner" role="status">${esc(busy)}</div>`:""}
+    ${tab==="hosting"?hosting():mine()}</div>`;
+}
+function mine(){
+  const x=current(), list=data.devices;
+  const rail=`<div class="rail"><h3>Устройства <span class="muted">${list.length}</span></h3>
+    ${list.map(d=>`<button class="dev ${d===x?"chosen":""}" aria-pressed="${d===x}" data-hs="select" data-id="${esc(d.id)}">
+      ${svg(apps[d.app],22)}<span><strong>${esc(d.name)}</strong><small>${esc(d.app)}, ${d.active?d.live.length+" "+plural(d.live.length,"клиент","клиента","клиентов"):status(d)[0]}</small></span>
+      <span class="st ${status(d)[2]}" title="${status(d)[0]}"><i></i></span></button>`).join("")}
+    ${btn("add","Новая подписка","plus","btn add")}</div>`;
+  const setup=!data.domain?`<div class="note">Для публикации подключите хостинг на домашнем ПК.</div>
+    <div class="section">${btn("hosting","Настроить хостинг","next")}</div>`:"";
+  if(!x)return `<div class="split">${rail}<div class="pad"><h2>Одна ссылка для устройства</h2>
+    <p>Создайте подписку и выберите клиентов 3X-UI. После публикации добавьте ссылку или QR-код в приложение один раз.</p>
+    <p>Состав можно менять без замены ссылки. У каждого устройства будет свой адрес.</p>
+    ${setup}</div></div>`;
+  const chosen=picked(x), [label,kind]=status(x);
+  const items=clients(), byKey=new Map(items.map(c=>[c.key,c]));
+  const keys=[...new Set([...items.map(c=>c.key),...x.live,...chosen])];
+  const all=items.filter(usable).map(c=>c.key);
+  const blocked=chosen.some(k=>!usable(byKey.get(k)));
+  const disabled=busy||!data.domain||!chosen.length||blocked||SUBS.pending;
+  const masked=data.domain?"https://"+esc(data.domain)+"/s/••••••••••••":"";
+  return `<div class="split">${rail}<div class="pad">
+    <div class="between"><div class="topname"><div class="line"><h2>${esc(x.name)}</h2>${icon("edit","Изменить устройство","edit")}${pill(label,kind)}</div>
+    <div class="meta">${esc(x.app)}, ${x.active?"последняя публикация "+when(x.time):x.revoked?"старая ссылка отключена":"ещё не опубликовано"}</div></div>
+    ${x.pending?btn("recover","Сверить с хостингом","rotate","btn primary"):btn("publish",x.revoked?"Выпустить ссылку":"Опубликовать","upload","btn primary",disabled?"disabled":"")}</div>
+    ${x.error?`<div class="msgbar fail">${esc(x.error)}</div>`:""}
+    ${x.pending?'<div class="msgbar">Проверьте результат прерванной операции перед следующей публикацией.</div>':""}
+    ${x.stale?'<div class="msgbar">Настройки подключения изменились. Опубликуйте подписку и обновите её на устройстве.</div>':""}
+    ${setup}
+    ${x.active&&!x.pending?`<div class="section"><span class="lb">Ссылка для устройства</span>
+      <div class="linkbox"><div class="secret">${masked}${icon("reveal","Показать ссылку","eye")}</div>
+      ${btn("copy","Копировать","copy")}${btn("qr","QR-код","qr")}</div>
+      <div class="between note">
+        <div class="actions"><span id="hs-copy-info" role="status">Название в приложении — ${esc(x.title||"не задано")}</span>
+          ${btn("edit-title","Изменить","edit","link sm")}</div>
+        <div class="actions opts">${x.title&&x.title!==x.siteTitle?btn("site_title",x.siteTitle?"Обновить имя на сайте":"Передать имя на сайт","upload","link sm"):""}
+          ${x.siteTitle?btn("clear_title","Убрать имя с сайта","","link weak sm"):x.title?btn("plain","Скопировать без названия","","link sm"):""}</div>
+      </div>
+      ${x.siteTitle?`<div class="note">${x.siteTitle===x.title?pill("Имя подтверждено по HTTPS","ok")+" Скопируйте ссылку или отсканируйте QR-код для нового импорта.":"Сайт пока выдаёт прежнее имя — "+esc(x.siteTitle)}</div>`:""}
+      <div class="actions note" id="hs-interval-info" role="status">
+        <span>Автообновление в приложении</span>
+        ${x.intervalHours?pill(intervalLabel(x.intervalHours),"ok"):"<span>Интервал не передаётся</span>"}
+        ${btn("site_interval",x.intervalHours?"Изменить":"Настроить","time","link sm")}
+        ${x.intervalHours?"<span>Интервал подтверждён по HTTPS</span>":""}
+      </div>
+      </div>`:""}
+    ${x.titleError?`<div class="msgbar">${esc(x.titleError)}</div>`:""}
+    <div class="section"><div class="between slim"><h3>Состав подписки <span class="count">Выбрано — ${chosen.length}</span></h3>
+    ${btn("all",chosen.length?"Снять все":"Выбрать доступные","","link sm",!chosen.length&&!all.length?"disabled":"")}</div>
+    ${SUBS.pending?"Читаю клиентов…":`<div class="vscroll"><table class="t"><thead><tr><th>Вход</th><th>Клиент 3X-UI</th><th>Протокол</th><th>Состояние</th></tr></thead><tbody>
+    ${keys.map(k=>{
+      const c=byKey.get(k),checked=chosen.includes(k);
+      return `<tr><td><label><input type="checkbox" data-hsource="${esc(k)}" ${checked?"checked":""} ${!checked&&!usable(c)?"disabled":""}>
+        ${esc(c?.server||x.labels[k]||k)}</label></td><td>${esc(c?.name||"—")}</td>
+        <td class="muted">${esc(c?.protocols.join(", ").toUpperCase()||"—")}</td>
+        <td>${x.active&&x.live.includes(k)!==checked?pill(checked?"Добавится":"Уберётся","blue"):usable(c)?pill("Доступен","ok"):
+          pill(!c?"Нет связи":!c.active?"Отключён":"Не поддерживается","warn")}</td></tr>`;
+    }).join("")}</tbody></table></div>
+    ${!SUBS.data?.complete?`<div class="msgbar">${esc(SUBS.error||"Не все входы ответили. Подробности на вкладке «Клиенты 3X-UI».")}</div>`:""}
+    <div class="note">${blocked?"Один из выбранных клиентов недоступен. Проверьте вход и обновите список.":!chosen.length?"Выберите клиентов VLESS по одному для нужных входов.":"После публикации обновите подписку в приложении. Внешние ссылки 3X-UI не добавляются."}</div>`}
+    </div><div class="between ln"><div class="actions opts">${btn("history","История","time","link weak sm")}
+    ${x.active&&!x.pending?btn("reissue","Перевыпустить ссылку","rotate","link weak sm",dirty(x)?"disabled":""):""}
+    ${dirty(x)?btn("undo","Отменить правки","","link sm"):""}</div>
+    ${x.active||x.pending?btn("revoke","Отозвать","stop","link danger sm"):btn("delete","Удалить","","link danger sm")}</div>
+    </div></div>`;
+}
+function hosting(){
+  if(!data.home)return `<div class="card pad">Настройки хостинга и SSH-ключ доступны на домашнем компьютере.
+    ${data.domain?"Подключён домен "+esc(data.domain)+". Управлять подписками можно и через Tailscale.":""}</div>`;
+  const c=form||data.config;
+  const field=(k,title,placeholder,wide=true)=>`<label class="${wide?"wide":""}"><span class="lb">${title}</span>
+    <input autocomplete="off" ${busy?"disabled":""} data-hfield="${k}" placeholder="${placeholder}" value="${esc(c[k]??(k==="port"?22:""))}"></label>`;
+  const ok=!testError&&(verified||(!form&&!data.replacing&&data.checked));
+  return `<div class="hostcols card"><div class="pad"><h3 class="slim">Публикация по SFTP</h3>
+    <div class="fieldgrid">${field("domain","Домен подписок","site.example.org")}
+    ${field("host","Адрес сервера","sftp.example.org",false)}${field("port","Порт","22",false)}
+    ${field("login","Логин","user")}${field("path","Папка для файлов подписок","/home/user/site.example.org/www/s")}</div>
+    <div class="note">Укажите корневой каталог сайта с /s в конце. Панель создаст папку s при проверке.</div>
+    <div class="section stack"><h3>Публичный SSH-ключ</h3>
+    ${data.public?`<div class="testkey">${esc(data.public)}</div>${btn("copykey","Копировать ключ","copy")}
+      <div class="meta">Добавьте этот ключ в разделе SSH-ключей на хостинге.</div>
+      ${data.replacing?'<div class="msgbar">До проверки и сохранения публикации идут со старым ключом. Удалите старый ключ на хостинге только после успешной замены.</div>':""}
+      ${data.replacing?btn("cancel_key","Отменить замену"):btn("replace_key","Создать новый ключ","rotate","link weak sm")}`:
+      `<div class="meta">Закрытый ключ останется на этом ПК. На хостинг добавьте только публичную часть.</div>${btn("key","Создать SSH-ключ","plus") }`}</div></div>
+    <div class="pad" id="hs-report"><div class="between slim"><h3>Проверка хостинга</h3>${testError?pill("Ошибка","bad"):pill(ok?"Проверено":"Не проверено",ok?"ok":"")}</div>
+    ${testError?`<div role="alert" class="msgbar fail slim">${esc(testError)}</div>`:""}
+    <div class="meta">${!form&&data.checked?when(data.checked)+". ":""}Пробный файл без данных клиентов</div>
+    ${["Подключение по SFTP","Запись файла в папку s","Сверка по HTTPS и проверка доступа к каталогу","Удаление файла и проверка недоступности"].map((t,i)=>`<div class="listitem"><span class="num">0${i+1}</span><div>${t}</div>${ok?pill("Готово","ok"):""}</div>`).join("")}
+    ${data.config.fingerprint?`<div class="note nameclip">Сохранённый отпечаток SSH<br>${esc(data.config.fingerprint)}</div>`:""}
+    <div class="section">${btn("test","Проверить подключение","test","btn",data.public?"":"disabled")}</div>
+    <div class="section stack"><label class="check"><input type="checkbox" data-hfield="auto" ${c.auto?"checked":""}>Публиковать после смены UUID</label>
+    <div class="meta">Обновлять только опубликованный состав связанных подписок после смены UUID через панель. При недоступности входа останется прежний файл.</div></div>
+    <div class="ln actions">${btn("configure","Проверить и сохранить","","btn primary",data.public?"":"disabled")}${btn("reset","Сбросить правки","","btn",form?"":'style="display:none"')}</div>
+    <div class="note">На хостинге будут храниться готовые конфигурации с UUID. Тот, у кого есть ссылка, сможет ими воспользоваться.</div></div></div>`;
+}
+
+function modal(title,content,action,fn,danger=false){
+  callback=fn;
+  box.innerHTML=`<div class="head"><h3 id="hosted-title">${esc(title)}</h3>${icon("close","Закрыть","close")}</div>
+    <div class="pad stack">${content}</div><div class="bottom actions">${btn("close",action?"Отмена":"Закрыть")}
+    ${action?btn("confirm",action,"",danger?"btn del":"btn primary"):""}</div>`;
+  showModal(dialog);
+}
+dialog.addEventListener("close",()=>{if(!dialog.open){box.replaceChildren();callback=null;}});
+async function run(action,params={},msg=""){
+  if(busy)return;
+  const id=current()?.id;
+  busy=["test","configure","site_title","clear_title","site_interval"].includes(action)?"Проверяю хостинг…":action==="publish"||action==="reissue"?"Собираю и проверяю подписку…":"Выполняю…";
+  closeModal(dialog);
+  renderAwg();
+  try{
+    const r=await api("/api/hosted",{action,id,version:data.version,confirm:true,...params});
+    if(r.error){
+      if(["test","configure"].includes(action))testError=r.error;
+      if(["site_title","clear_title","site_interval"].includes(action)){
+        modal(action==="site_interval"?"Интервал не подтверждён":"Имя не подтверждено",`<p>${esc(r.error)}</p><p class="meta">Ссылку в приложении пока оставьте как есть.</p>`);
+        return;
+      }
+      toast(r.error,"bad");return;
+    }
+    data=r.data;
+    if(r.fingerprint){
+      modal("Проверка SSH-сервера",`<p>Сверьте отпечаток ключа сервера ${esc(params.config.host)} с данными хостера.</p>
+        <div class="testkey">${esc(r.fingerprint)}</div><p>Продолжайте только при совпадении.</p>`,"Отпечаток совпадает",()=>run(action,{...params,fingerprint:r.fingerprint},msg));
+      return;
+    }
+    if(r.failure){toast(r.failure,"bad");return;}
+    if(["test","configure","replace_key","cancel_key"].includes(action)){testError="";verified=false;testedPin="";}
+    if(action==="configure")form=null;
+    if(action==="test")testedPin=params.fingerprint||"";
+    if(action==="test")verified=true;
+    if(action==="add"){selected=r.selected;drafts.set(selected,[]);}
+    if(["delete","publish","recover","revoke"].includes(action))drafts.delete(id);
+    if(msg)toast(msg,"ok");
+  }catch{toast("Ответ потерян. Нажмите «Обновить» и сверьте состояние подписки.","bad");}
+  finally{busy="";renderAwg();}
+}
+function edit(fresh){
+  const x=fresh?{}:current();
+  modal(fresh?"Новая подписка":"Изменить устройство",`<label>Устройство в панели
+    <input id="hs-name" class="fill" required maxlength="60" placeholder="Например, Планшет" value="${esc(x.name)}" autofocus></label>
+    <label>Приложение<select id="hs-app" class="fill">${Object.keys(apps).map(a=>`<option ${x.app===a?"selected":""}>${a}</option>`).join("")}</select></label>
+    <label>Название в приложении
+    <input id="hs-title" class="fill" maxlength="60" placeholder="Без названия" value="${esc(fresh?"Каскад":x.title)}"></label>
+    <p class="meta">${x.siteTitle?"После изменения нажмите «Обновить имя на сайте». Для отключения выберите «Убрать имя с сайта».":"Название добавится в ссылку и QR-код. Если приложение игнорирует подпись, после публикации нажмите «Передать имя на сайт»."}</p>
+    <p class="meta">${fresh?"Затем выберите клиентов на нужных входах и опубликуйте подписку.":"Публиковать заново не нужно. Уже добавленные подписки автоматически не переименуются."}</p>`,
+    fresh?"Создать черновик":"Сохранить",()=>{
+      if($("#hs-name").reportValidity())run(fresh?"add":"edit",{name:$("#hs-name").value,app:$("#hs-app").value,title:$("#hs-title").value});
+    });
+}
+function publish(action){
+  const x=current(), keys=picked(x), replace=action==="reissue";
+  const items=clients().filter(c=>keys.includes(c.key));
+  modal(replace?"Перевыпустить ссылку?":"Опубликовать подписку?",`<div class="nameclip"><b>${esc(x.name)}</b> — ${esc(data.domain)}</div>
+    <div><span class="lb">На хостинг попадут конфигурации с UUID</span>${items.map(c=>esc(c.label)).join("<br>")}</div>
+    <p>${replace?"Старую ссылку удалим после проверки новой. Замените её в приложении. Это не меняет UUID уже скачанных конфигураций.":x.active?"Ссылка останется прежней. Обновите подписку в приложении.":"Добавьте выданную ссылку или QR-код в приложение. Храните ссылку как пароль."}</p>`,
+    replace?"Перевыпустить":"Опубликовать",()=>run(action,{keys,revisions:Object.fromEntries(items.map(c=>[c.key,c.rev]))},"Подписка опубликована и проверена по HTTPS."),replace);
+}
+async function secret(action){
+  const x=current(),version=data.version;
+  const r=await api("/api/hosted",{action:"url",id:x.id,version,named:action!=="plain"});
+  if(current()!==x||tab!=="mine"||page!=="awg"||AWG.tab!=="subscriptions"||busy)return;
+  if(r.error){toast(r.error,"bad");return;}
+  if(action==="copy"||action==="plain"){
+    await navigator.clipboard.writeText(r.url);
+    const info=$("#hs-copy-info");
+    if(info&&current()===x){
+      info.textContent=action==="plain"?"Ссылка без названия скопирована.":"Ссылка скопирована. Храните её как пароль.";
+      info.classList.add("green");
+      clearTimeout(info.reset);
+      info.reset=setTimeout(()=>{
+        info.textContent="Название в приложении — "+(x.title||"не задано");
+        info.classList.remove("green");
+      },3000);
+    }
+    return;
+  }
+  let content=`<div class="testkey">${esc(r.url)}</div>`;
+  if(action==="qr"){
+    const q=qrcode(0,"M");q.addData(r.url);q.make();
+    content=`<div class="qrpic">${q.createSvgTag(5,20)}</div>`;
+    if(x.app==="Streisand")content+='<div class="center">Отсканируйте QR-код в Streisand</div>';
+  }
+  modal(x.name,content+(x.title?`<div class="center nameclip">${esc(x.title)}</div>`:"")+
+    '<p class="meta center">Не пересылайте эту ссылку и QR-код посторонним.</p>');
+}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-hs]");
+  if(!b||busy)return;
+  const a=b.dataset.hs,x=current();
+  if(Object.hasOwn(pages,a)){tab=a;renderAwg();return;}
+  try{
+    switch(a){
+      case "close":closeModal(dialog);return;
+      case "confirm":return callback?.();
+      case "select":selected=b.dataset.id;tab="mine";break;
+      case "edit":case "add":return edit(a==="add");
+      case "edit-title":edit(false);$("#hs-title").focus();$("#hs-title").select();return;
+      case "site_interval":return modal("Автообновление в приложении",
+        `<div class="nameclip"><b>${esc(x.name)}</b> — ${esc(x.app)}</div>
+         <label>Как часто приложению скачивать подписку
+           <select class="fill" id="hs-interval">${data.intervals.map(h=>`<option value="${h}" ${h===(x.intervalHours||12)?"selected":""}>${intervalLabel(h)}</option>`).join("")}</select>
+         </label>
+         <p>Панель изменит заголовок Profile-Update-Interval на сайте и проверит его по HTTPS. Ссылка, имя и список серверов сохранятся.</p>
+         <p class="meta">Это рекомендация для приложения. После сохранения обновите подписку вручную. Некоторые приложения читают интервал только при импорте. «Не передавать» убирает рекомендацию с сайта и не меняет настройки телефона.</p>`,
+        "Сохранить и проверить",()=>{
+          const hours=Number($("#hs-interval").value);
+          run(a,{hours});
+        });
+      case "site_title":return modal("Передать имя на сайт?",
+        `<p>Для этой ссылки сайт ${esc(data.domain)} будет передавать имя «${esc(x.title)}» в заголовках ответа. Хостинг увидит это имя.</p>
+         <p>Панель проверит поддержку заголовков в отдельной временной папке, настроит /s/.htaccess и сверит имя и содержимое подписки по HTTPS. Адрес останется прежним.</p>
+         <p class="meta">Автоматическое имя при импорте зависит от приложения. Уже добавленные профили могут сохранить прежнее имя.</p>`,
+        "Передать и проверить",()=>run(a,{},"Сайт передаёт название. Теперь скопируйте ссылку заново."));
+      case "clear_title":return modal("Убрать имя с сайта?",
+        "<p>Сайт перестанет отправлять заголовки названия для этой ссылки. Сама подписка продолжит работать.</p>",
+        "Убрать имя",()=>run(a,{},"Имя убрано с сайта."));
+      case "all":drafts.set(x.id,picked(x).length?[]:clients().filter(usable).map(c=>c.key));break;
+      case "undo":drafts.delete(x.id);break;
+      case "key":return modal("Создать SSH-ключ?","<p>Панель создаст отдельный ключ Ed25519 для публикации по SFTP. Добавьте публичную часть на хостинг.</p>","Создать",()=>run("key"));
+      case "copykey":await navigator.clipboard.writeText(data.public);toast("Публичный ключ скопирован.");return;
+      case "copy":case "plain":case "qr":case "reveal":await secret(a);return;
+      case "replace_key":return modal("Заменить ключ хостинга?","<p>Панель создаст вторую пару ключей. Действующий ключ продолжит работать до проверки и сохранения нового.</p>","Создать",()=>run(a));
+      case "cancel_key":return modal("Отменить замену?","<p>Панель забудет новый ключ. Если уже добавили его на хостинг, удалите там вручную.</p>","Отменить замену",()=>run(a));
+      case "reset":form=null;verified=false;testError="";testedPin="";break;
+      case "configure":case "test":{
+        const config={port:22,...(form||data.config)};
+        verified=false;
+        return modal("Проверить хостинг?",`<p>Будет создана папка s, если её ещё нет. Панель запишет пробный файл, проверит его по HTTPS и удалит.</p>
+          <div class="testkey">${esc(config.host)}<br>${esc(config.path)}<br>${esc(config.domain)}</div>`,
+          a==="test"?"Проверить":"Проверить и сохранить",()=>run(a,{config,fingerprint:testedPin},a==="test"?"Проверка успешна. Настройки не изменены.":"Подключение проверено, настройки сохранены."));
+      }
+      case "history":return modal("История — "+x.name,x.history.map(([t,h])=>`<div><div class="meta">${when(t)}</div>${esc(h)}</div>`).join("")||"Публикаций пока нет.");
+      case "publish":case "reissue":return publish(a);
+      case "recover":return modal("Сверить результат?","<p>Панель проверит записанный файл и завершит прерванную операцию. При перевыпуске после проверки новой ссылки старая будет удалена.</p>","Сверить",()=>run(a));
+      case "revoke":return modal("Отозвать ссылку?",`<p>Файлы подписки «${esc(x.name)}» будут удалены с хостинга. Устройство перестанет получать обновления.</p>
+        <p>Уже скачанные конфигурации продолжат работать до смены UUID соответствующих клиентов 3X-UI.</p>`,"Отозвать",()=>run(a),true);
+      case "delete":return modal("Удалить устройство?",`<p>${esc(x.name)} и история публикаций будут удалены из панели.</p>`,"Удалить",()=>run(a),true);
+    }
+    renderAwg();
+  }catch{toast("Не удалось выполнить действие. Проверьте подключение к панели и доступ к буферу обмена.","bad");}
+});
+document.addEventListener("change",e=>{
+  if(!e.target.hasAttribute("data-hsource"))return;
+  const x=current(),k=e.target.dataset.hsource;
+  if(!busy)drafts.set(x.id,e.target.checked?[...picked(x),k]:picked(x).filter(id=>id!==k));
+  renderAwg();
+});
+document.addEventListener("input",e=>{
+  const k=e.target.dataset.hfield;
+  if(!k)return;
+  if(busy)return;
+  if(!form)form={port:22,...data.config};
+  form[k]=k==="auto"?e.target.checked:e.target.value;
+  verified=false;testedPin="";testError="";
+  const report=$("#hs-report");
+  if(report){
+    $('[data-hs="reset"]',report).style.display="";
+    $(".pill",report).outerHTML=pill("Не проверено");
+    report.querySelectorAll(".listitem .pill,.msgbar").forEach(el=>el.remove());
+  }
+});
+function impact(keys){
+  const affected=(data?.devices||[]).filter(x=>x.live.some(k=>keys.includes(k)));
+  if(!affected.length)return "";
+  return `<div><b>${data.auto?"Панель опубликует заново":"Опубликуйте вручную после смены UUID"}</b>
+    <ul>${affected.map(x=>"<li>"+esc(x.name)+"</li>").join("")}</ul>После публикации обновите подписки в приложениях.</div>`;
+}
+return {html,load:loadHosted,linked,impact};
+})();
+
+const SUBS = {data:null, pending:false, error:"", dialog:null};
+async function subsLoad() {
+  if (SUBS.pending) return;
+  SUBS.pending = true; SUBS.error = ""; SUBS.data = null; renderAwg();
+  try {
+    const [data] = await Promise.all([api("/api/subscriptions", {action:"list"}), Hosted.load()]);
+    if (data.error) SUBS.error = data.error; else SUBS.data = data;
+  } catch { SUBS.error = "Нет ответа от панели. Нажмите «Обновить»."; }
+  SUBS.pending = false; renderAwg();
+}
+function subsHtml() {
+  const d = SUBS.data, j = S.subscriptionJob;
+  const recent = j ? `<div class="row"><button class="btn sm" data-act="sub-log" data-job="${esc(j.id)}">Последний перевыпуск</button>
+    <b>${esc(j.name)}</b><span class="sm muted">${esc(ago(j.at))}</span>
+    <span class="pill ${j.status === "ok" ? "ok" : j.status === "run" ? "blue" : "bad"}">${j.status === "ok" ? "готово" : j.status === "run" ? "идёт" : "проверьте журнал"}</span></div>` : "";
+  if (!d) return recent + `<div class="empty">${esc(SUBS.error || "Читаю подписки на входах…")}</div>`;
+  if (!d.servers.length) return recent + '<div class="empty">Добавьте входной сервер с 3X-UI.</div>';
+  const when = n => !n ? "—" : new Date(n > 1e11 ? n : n*1000).toLocaleString("ru-RU", {dateStyle:"short", timeStyle:"short"});
+  function row(c) {
+    const parts = c.links.map(l => `<div>${esc(l.label)} ${!l.enabled ? '<span class="pill">отключена</span>' :
+      l.failed ? '<span class="pill warn">ошибка загрузки</span>' : l.fetched ? '<span class="sm dim">' + esc(when(l.fetched)) + '</span>' : ""}</div>`);
+    for (const x of Hosted.linked(c.key)) parts.push(`<button class="btn sm" data-hs="select" data-id="${esc(x.id)}">${esc(x.name)}${x.stale || x.error ? " ⚠" : ""}</button>`);
+    for (const p of c.parents) parts.push(`<div class="sm muted">Входит в ${esc(p)}</div>`);
+    return `<tr><td><b>${esc(c.name)}</b><div class="sm muted">${esc(c.protocols.join(", ").toUpperCase())}</div>
+        ${c.active ? "" : '<span class="pill">неактивен</span>'} ${c.http ? '<span class="pill warn">HTTP без шифрования</span>' : ""}</td>
+      <td>${parts.join("") || '<span class="dim">—</span>'}</td>
+      <td><button class="sub-ip-count" data-act="sub-ips" data-k="${esc(c.key)}" title="Показать адреса и последнюю активность"
+        aria-label="Замечено IP у ${esc(c.label)} — ${esc(c.ips ?? 'нет данных')}. Показать адреса">${esc(c.ips ?? "—")}</button></td><td>${c.up == null || c.down == null ? "—" : awgB(c.up + c.down)}</td>
+      <td>${esc(when(c.last))}</td>
+      <td><div class="sub-actions"><button class="btn sm" data-act="sub-copy" data-k="${esc(c.key)}" ${!c.canCopy || isRun("rotate") ? "disabled" : ""}>Скопировать ссылку</button>
+        <button class="btn sm" data-act="sub-open" data-k="${esc(c.key)}" ${!d.complete || !c.editable || isRun("rotate") ? "disabled" : ""}>Перевыпустить</button></div>
+        ${!c.editable ? '<div class="sm muted">Только просмотр</div>' : ""}</td></tr>`;
+  }
+  return recent + `<div class="sm muted">Нажмите на число в «Замечено IP», чтобы увидеть адреса и время активности. У нескольких устройств может быть один IP. Прочерк означает, что данных нет.</div>
+    ${d.complete ? "" : '<div class="banner">Не все входы ответили. Перевыпуск доступен после проверки всех связанных подписок.</div>'}
+    ${d.servers.map(s => `<section class="card"><div class="head"><h3>${esc(s.name)} ${s.error ? "" : '<span class="dim">' + s.clients.length + '</span>'}</h3></div>
+      ${!s.clients.length ? '<div class="empty">' + esc(s.error || "В 3X-UI нет клиентов.") + '</div>' :
+        `<div style="overflow:auto;padding:0 16px 8px"><table class="pr-t sub-table"><thead><tr><th>Клиент</th><th>Состав подписки</th><th>Замечено IP</th><th>Трафик</th><th>Был в сети</th><th>Действия</th></tr></thead>
+          <tbody>${s.clients.map(row).join("")}</tbody></table></div>`}</section>`).join("")}`;
+}
+function subIpTable(r) {
+  if (!r.addresses.length) return r.count == null ? "В 3X-UI нет данных об IP этого клиента." : "Сейчас у клиента нет замеченных IP.";
+  const regions = Intl.DisplayNames && new Intl.DisplayNames(["ru"], {type:"region"});
+  const rows = r.addresses.map(a => {
+    const country = a.country && regions ? regions.of(a.country) : a.country;
+    const provider = a.special ? "Локальный или служебный адрес" : a.provider;
+    const when = a.last ? new Date(a.last * 1000).toLocaleString("ru-RU") : "—";
+    return `<tr><td class="mono sm">${esc(a.ip)}</td><td>${esc(country || "—")}</td>
+      <td>${esc(provider || "—")}${a.asn ? '<div class="sm muted">AS' + esc(a.asn) + '</div>' : ""}</td>
+      <td>${esc(when)}</td></tr>`;
+  });
+  const warning = r.networkStatus === "stale" ? "Не удалось обновить справочник сетей. Показаны сохранённые данные." :
+    r.networkStatus === "unavailable" ? "Справочник сетей недоступен. Страну и провайдера определить не удалось." : "";
+  return `${warning ? '<div class="banner">' + warning + '</div>' : ""}
+    ${r.count > rows.length ? '<div class="sm muted">Показаны последние ' + rows.length + ' из ' + esc(r.count) + '</div>' : ""}
+    <table class="pr-t"><thead><tr><th>IP-адрес</th><th>Страна сети</th><th>Провайдер / ASN</th><th>Последняя активность (ПК)</th></tr></thead>
+      <tbody>${rows.join("")}</tbody></table>
+    <div class="note sm muted">3X-UI обычно хранит адреса около 30 минут после последней активности. Время указано по часам вашего устройства.
+    <br>Страна относится к сети и может отличаться от местоположения клиента. Поиск по IPtoASN выполняется на домашнем ПК.</div>`;
+}
+let subIpRequest = null;
+async function subIps(c) {
+  const request = subIpRequest = {client:c};
+  const dialog = $("#sub-ips-modal"), body = $("#sub-ips-body"), refresh = $('[data-act="sub-ips-refresh"]');
+  $("#sub-ips-title").textContent = "Замеченные IP · " + c.label;
+  refresh.disabled = true;
+  body.textContent = "Читаю адреса из 3X-UI… При первом просмотре панель загрузит справочник сетей (около 11 МБ).";
+  showModal(dialog);
+  try {
+    const r = await api("/api/subscriptions", {action:"ips", key:c.key, rev:c.rev});
+    if (subIpRequest !== request || !dialog.open) return;
+    if (r.error) { body.textContent = r.error; return; }
+    body.innerHTML = subIpTable(r);
+    if (c.ips !== r.count) { c.ips = r.count; renderAwg(); }
+  } catch {
+    if (subIpRequest === request && dialog.open) body.textContent = "Не удалось получить адреса. Нажмите «Обновить».";
+  } finally {
+    if (subIpRequest === request) refresh.disabled = false;
+  }
+}
+$("#sub-ips-modal").addEventListener("close", () => {
+  subIpRequest = null;
+  $("#sub-ips-body").replaceChildren();
+  $("#sub-ips-title").textContent = "";
+});
+async function subCopy(c) {
+  try {
+    if (!navigator.clipboard?.writeText) { toast("Для копирования откройте панель по HTTPS или на localhost.", "bad"); return; }
+    const r = await api("/api/subscriptions", {action:"url",key:c.key,rev:c.rev});
+    if (r.error) { toast(r.error, "bad"); return; }
+    await navigator.clipboard.writeText(r.url);
+    toast("Ссылка скопирована. Храните её как пароль.");
+  } catch { toast("Не удалось скопировать ссылку. Проверьте разрешение на запись в буфер обмена.", "bad"); }
+}
+function subOpen(c) {
+  SUBS.dialog = {c};
+  $("#sub-body").innerHTML = `<b>${esc(c.label)}</b>
+    <label>Что заменить<select id="sub-mode" style="display:block;width:100%;margin-top:6px">
+      <option value="both">Ссылку и UUID подключения</option><option value="link">Только ссылку</option>
+      <option value="uuid">Только UUID подключения</option></select></label>
+    ${c.links.some(l => l.remote) ? '<label class="row"><input type="checkbox" id="sub-group"> Включить все связанные резервы, даже отключённые</label>' : ""}
+    <div class="sm muted">По умолчанию меняется только выбранный клиент. Если он входит в другую подписку, панель подставит туда новую ссылку. Сама сборная ссылка останется прежней.</div>`;
+  const btn = $("#sub-next");
+  btn.textContent = "Показать план"; btn.disabled = false;
+  showModal("#sub-modal");
+}
+async function subNext() {
+  const state = SUBS.dialog;
+  if (!state) return;
+  const btn = $("#sub-next"), body = $("#sub-body");
+  if (state.token) {
+    if (!$("#sub-accept")?.checked) return;
+    btn.disabled = true;
+    body.textContent = "Запускаю перевыпуск…";
+    try {
+      const r = await api("/api/subscriptions", {action:"start", token:state.token, confirm:true});
+      if (state !== SUBS.dialog) return;
+      closeModal("#sub-modal");
+      if (r.error) { toast(r.error, "bad"); return; }
+      openJob(r.job, "Перевыпуск подписки");
+    } catch { closeModal("#sub-modal"); toast("Ответ потерян. Проверьте журнал последнего перевыпуска.", "bad"); }
+    finally { schedule(0); }
+    return;
+  }
+  const mode = $("#sub-mode").value, group = !!$("#sub-group")?.checked, c = state.c;
+  btn.disabled = true;
+  body.textContent = "Сверяю состав на всех входах…";
+  let r;
+  try { r = await api("/api/subscriptions", {action:"plan",key:c.key,rev:c.rev,mode,group}); }
+  catch { r = {error:"Нет ответа от панели. Откройте план заново."}; }
+  if (state !== SUBS.dialog) return;
+  if (r.error) { body.textContent = r.error; return; }
+  state.token = r.token;
+  const list = (title, items) => items.length ? `<div><b>${title}</b><ul>${items.map(v => '<li>' + esc(v) + '</li>').join("")}</ul></div>` : "";
+  body.innerHTML = list({both:"Заменим ссылку и UUID", link:"Заменим только ссылку", uuid:"Заменим только UUID"}[mode], r.targets)
+    + list("Обновим адреса резервов внутри подписок", r.edits)
+    + list("Старый UUID останется у других клиентов", r.others)
+    + (mode==="link"?"":Hosted.impact(r.targetKeys||[]))
+    + `<div class="banner">${mode === "uuid" ? "По прежней ссылке можно будет получить новый UUID. Если сборная подписка показывает старый UUID, обновите её ещё раз через 5 минут." :
+      "Старые ссылки выбранных клиентов перестанут работать. На устройствах, где они добавлены напрямую, замените их вручную."}
+      ${mode === "link" ? "Уже скачанные конфигурации продолжат работать." : "Старые UUID перестанут работать на выбранных входах. Обновите подписки в приложениях."}</div>
+      ${r.external ? "<div>Отдельные ссылки и неизвестные резервы останутся без изменений. Проверьте их вручную.</div>" : ""}
+      <div class="sm muted">${r.edits.length ? "Серверы со сборными подписками получат новые адреса резервов. " : ""}Убедитесь, что доверяете всем затронутым серверам, и сделайте бэкап. Не закрывайте панель до завершения. При ошибке она попробует вернуть прежние настройки.</div>
+      <label class="row"><input type="checkbox" id="sub-accept"> Проверил список и подтверждаю перевыпуск</label>`;
+  btn.textContent = "Перевыпустить";
+  $("#sub-accept").onchange = e => { btn.disabled = !e.target.checked; };
+}
+$("#sub-modal").addEventListener("close", () => { SUBS.dialog = null; });
+
 function protoLinksHtml(D) {
   const P = D.proto || {}, tests = D.tests || {}, rows = D.servers.filter((x) => ((P[x.id] || {}).links || []).length);
-  if (!rows.length) return `<div class="empty">Путей между серверами не нашлось: ни у одного сервера в 3X-UI нет исходящих до других серверов.</div>`;
+  const j = S.rotation;
+  const recent = j ? `<div class="row" style="flex-wrap:wrap;margin-bottom:12px">
+    <button class="btn sm" data-act="rotate-log" data-job="${esc(j.id)}">${spinIcon(j.status === "run")}Последняя смена ключей</button>
+    <b>${esc(j.name)}</b><span class="sm muted">${esc(ago(j.at))}</span>
+    <span class="pill ${j.status === "ok" ? "ok" : j.status === "run" ? "blue" : "bad"}">${j.status === "ok" ? "готово" : j.status === "run" ? "идёт" : "проверьте журнал"}</span></div>` : "";
+  if (!rows.length) return recent + `<div class="empty">Путей между серверами не нашлось.</div>`;
   const cols = [], ext = [];
   for (const x of rows) for (const l of P[x.id].links) { if (l.exit_id) { if (!cols.includes(l.exit_id)) cols.push(l.exit_id); } else if (l.ext && !ext.includes(l.ext)) ext.push(l.ext); }
   cols.sort((a, b) => D.servers.findIndex((x) => x.id === a) - D.servers.findIndex((x) => x.id === b));
@@ -1893,7 +2678,7 @@ function protoLinksHtml(D) {
     h += `<section class="card"><div class="head"><h3>${esc(e.name)}</h3><span class="sm muted">пути до других серверов, по порядку цепочки</span><div style="flex-grow:1"></div>
         ${T && T.at ? `<span class="sm dim">пути проверены ${esc(ago(T.at))}</span>` : ""}<button class="btn sm" data-act="proto-test" data-id="${esc(e.id)}"${busy ? " disabled" : ""}>${spinIcon(busy)}Проверить пути</button></div>
       ${T && T.error ? `<div class="sm" style="padding:0 16px 8px;color:var(--bad)">проверка путей: ${esc(T.error)}</div>` : ""}
-      <div style="overflow-x:auto;padding:0 16px 16px"><table class="pr-t"><tr><th>место</th><th>куда</th><th>протокол</th><th>для чего</th><th>состояние</th></tr>
+      <div style="overflow-x:auto;padding:0 16px 16px"><table class="pr-t"><tr><th>место</th><th>куда</th><th>протокол</th><th>для чего</th><th>состояние</th><th>ключи</th></tr>
       ${P[e.id].links.map((l) => { const st = protoState(e, l, tests), d = l.detail || {};
         const det = [d.port ? "порт " + d.port : "", d.sni ? "имя " + d.sni : "", d.fp ? "отпечаток " + d.fp : "", d.flow ? d.flow : "", d.via ? "через " + d.via : ""].filter(Boolean).join(", ");
         return `<tr><td style="white-space:nowrap">${l.n ? `<b>${l.n}</b> <span class="dim">из ${l.of}</span>` : `<span class="dim">—</span>`}</td>
@@ -1901,9 +2686,10 @@ function protoLinksHtml(D) {
           <td>${esc(l.label)}${l.sub ? ` <span class="pill" title="Это исходящее пришло из подписки 3X-UI: панель 3X-UI сама обновляет его по ссылке">из подписки</span>` : ""}
             <div class="sm dim"><span class="mono">${esc(l.tag)}</span>${det ? ", " + esc(det) : ""}</div></td>
           <td>${l.n ? (l.n === 1 ? "основной путь" : "резерв, включается при отказе предыдущих") : ""}${l.pins.length ? `${l.n ? "; " : ""}правило: ${esc(l.pins.join(", "))}` : ""}${!l.n && !l.pins.length ? `<span class="dim">в правилах не используется</span>` : ""}</td>
-          <td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot ${st[0]}"></span><span>${esc(st[1])}</span></span>${st[2] ? `<div class="sm dim">${esc(st[2])}</div>` : ""}</td></tr>`; }).join("")}</table></div></section>`;
+          <td><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="dot ${st[0]}"></span><span>${esc(st[1])}</span></span>${st[2] ? `<div class="sm dim">${esc(st[2])}</div>` : ""}</td>
+          <td>${l.exit_id && l.key && !l.sub && ["AWG","Sudoku"].includes(l.kind) ? `<button class="btn sm" style="white-space:nowrap" data-act="rotate-plan" data-id="${esc(e.id)}" data-exit="${esc(l.exit_id)}" data-key="${esc(l.key)}" ${isRun("rotate") ? "disabled" : ""}>Сменить ключи</button>` : "—"}</td></tr>`; }).join("")}</table></div></section>`;
   }
-  return h + `<div class="sm dim">«Проверить пути» запускает на входе временный Xray с теми же исходящими: через каждый путь отдельно открывается страница «ваш адрес».
+  return recent + h + `<div class="sm dim">«Проверить пути» запускает на входе временный Xray с теми же исходящими: через каждый путь отдельно открывается страница «ваш адрес».
     Так видно, жив ли каждый путь сам по себе, а не только тот, по которому сейчас идёт трафик. Настройки серверов не меняются.</div>`;
 }
 function protoInvHtml(D) {
@@ -1934,7 +2720,7 @@ const PROTO_NAMES = { vless: "VLESS", vmess: "VMess", trojan: "Trojan", shadowso
 function protoTabs(D) {        // вкладки — по тем протоколам, что реально есть на серверах
   const P = D.proto || {}, have = new Set();
   for (const p of Object.values(P)) { for (const i of p.inbounds || []) have.add(i.proto); for (const l of p.links || []) if (l.kind !== "AWG" && l.kind !== "Sudoku") have.add(l.proto); }
-  const tabs = [["map", "Схема"], ["links", "Связи"]];
+  const tabs = [["map", "Схема"], ["links", "Связи"], ["subscriptions", "Подписки"]];
   if (D.servers.some((x) => (x.ifaces || []).length)) tabs.push(["awg", "AmneziaWG"]);
   if (Object.values(P).some((p) => p.sudoku || (p.mproxies || []).some((x) => x.type === "sudoku"))) tabs.push(["sudoku", "Sudoku"]);
   for (const k of Object.keys(PROTO_NAMES)) if (have.has(k)) tabs.push(["x:" + k, PROTO_NAMES[k]]);
@@ -2583,12 +3369,14 @@ function renderAwg() {
   if (page !== "awg") return;
   const m = $("#main"), D = AWG.data, idx = AWG.idx = {};
   if (AWG.tab === "map" && MAP.drag) { MAP.dirty = true; return; }      // плитку тащат — перерисую, когда отпустят
+  const subs = AWG.tab === "subscriptions", loading = subs ? SUBS.pending : AWG.loading;
   const tabs = D ? protoTabs(D) : [["map", "Схема"]];
   if (!tabs.some(([k]) => k === AWG.tab)) AWG.tab = "map";
-  let h = `<div class="row"><h1>Протоколы</h1><span class="muted">чем серверы связаны и что на них стоит; связать, отвязать и порядок цепочки — на «Схеме»</span><div style="flex-grow:1"></div>
-    ${D ? `<span class="sm dim">${esc(ago(D.at))}</span>` : ""}<button class="btn" data-act="proto-test"${AWG.testing || !D ? " disabled" : ""}>${spinIcon(AWG.testing)}${AWG.testing ? "Проверяю пути…" : "Проверить все пути"}</button>
-    <button class="btn" data-act="awg-refresh"${AWG.loading ? " disabled" : ""}>${spinIcon(AWG.loading)}${AWG.loading ? "Читаю…" : "Обновить"}</button></div>
+  let h = `<div class="row"><h1>Протоколы</h1><span class="muted"${subs ? ' style="display:none"' : ""}>чем серверы связаны и что на них стоит; связать, отвязать и порядок цепочки — на «Схеме»</span><div style="flex-grow:1"></div>
+    ${D ? `<span class="sm dim">${subs ? (SUBS.data ? esc(ago(SUBS.data.at)) : "") : esc(ago(D.at))}</span>` : ""}<button class="btn" data-act="proto-test"${subs ? ' style="display:none"' : ""}${AWG.testing || !D ? " disabled" : ""}>${spinIcon(AWG.testing)}${AWG.testing ? "Проверяю пути…" : "Проверить все пути"}</button>
+    <button class="btn" data-act="awg-refresh"${loading ? " disabled" : ""}>${spinIcon(loading)}${loading ? "Читаю…" : "Обновить"}</button></div>
     <div class="row pr-tabs" style="flex-wrap:wrap">${tabs.map(([k, t]) => `<button class="btn${AWG.tab === k ? " on" : ""}" data-act="proto-tab" data-tab="${k}" aria-pressed="${AWG.tab === k}">${t}</button>`).join("")}</div>`;
+  if (AWG.tab === "subscriptions") { if (!document.activeElement?.hasAttribute("data-hfield")) m.innerHTML = h + Hosted.html(); return; }
   if (AWG.err) h += `<div class="msg bad">${esc(AWG.err)}</div>`;
   if (!D) { m.innerHTML = h + (AWG.loading ? `<div class="empty">Читаю настройки со всех серверов…</div>` : ""); return; }
   if (AWG.tab === "map") { m.innerHTML = h + protoMapHtml(D); mapAfter(); return; }
@@ -2636,24 +3424,97 @@ const ADDR_OPEN = new Set();        // раскрытые «подробно» �
 let ADDR_FOCUS = "";                // сервер, к которому прокрутить (переход с чипа у сервера)
 document.addEventListener("toggle", (e) => { const d = e.target; if (d.dataset && d.dataset.fold) { if (d.open) ADDR_OPEN.add(d.dataset.fold); else ADDR_OPEN.delete(d.dataset.fold); } }, true);
 const NB_LV = { ok: ["тихо", "ok"], warn: ["немного шума", "warn"], bad: ["шумно", "bad"] };
-function nbView(n, sid) {
-  const lv = NB_LV[n.level] || ["?", ""];
+let sniPlan = null;
+const sniModal = $("#sni-modal");
+sniModal.addEventListener("close", () => { sniPlan = null; });
+function sniChoice() {
+  const x = sniPlan.choices[$("#sni-port").value];
+  const same = x.dest === sniPlan.name + ":443" && x.names.length === 1 && x.names[0] === sniPlan.name;
+  $("#sni-start").disabled = same;
+  $("#sni-details").innerHTML = `<div class="sm muted">Сейчас</div>
+    <div class="mono">Target · ${esc(x.dest)}<br>SNI · ${esc(x.names.join(", ") || "—")}</div>
+    ${same ? '<div style="color:var(--ok)">Уже используется на этом входящем.</div>' :
+    `<div class="sm muted">После смены</div>
+    <div class="mono">Target · ${esc(sniPlan.name)}:443<br>SNI · ${esc(sniPlan.name)}</div>
+    <div>Панель проверит сайт с сервера, заменит весь список SNI и перезапустит 3X-UI и Xray. Соединения на сервере ненадолго прервутся.</div>
+    ${x.devices.length ? `<div><label class="row"><input type="checkbox" id="sni-publish" checked>Обновить подписки на хостинге (${x.devices.length})</label>
+      <div class="sm muted" style="margin-top:6px">${x.devices.map(esc).join(", ")}. Ссылки и опубликованный состав сохранятся.</div></div>` : ""}
+    <div style="color:var(--warn)">Старые SNI перестанут работать. После смены обновите подписки на устройствах. Профили без подписки нужно изменить вручную.</div>`}`;
+}
+async function sniOpen(b) {
+  const pending = sniPlan = {};
+  $("#sni-title").textContent = "Смена сайта REALITY";
+  $("#sni-body").textContent = "Читаю настройки входа…";
+  $("#sni-start").disabled = true;
+  showModal(sniModal);
+  try {
+    const r = await api("/api/reality", {action:"plan", sid:b.dataset.id, name:b.dataset.k, ip:b.dataset.ip});
+    if (sniPlan !== pending || !sniModal.open) return;
+    if (r.error) { $("#sni-body").textContent = r.error; return; }
+    sniPlan = r;
+    $("#sni-title").textContent = "Смена сайта REALITY · " + r.server;
+    $("#sni-body").innerHTML = `<label class="row">Входящий
+      <select id="sni-port" ${r.choices.length === 1 ? "disabled" : ""}>${r.choices.map((x, i) =>
+        `<option value="${i}">${esc(x.remark || "VLESS")} · порт ${esc(x.port)}</option>`).join("")}</select></label>
+      <div id="sni-details" style="display:grid;gap:12px"></div>`;
+    $("#sni-port").onchange = sniChoice;
+    sniChoice();
+  } catch {
+    if (sniPlan === pending) $("#sni-body").textContent = "Не удалось получить настройки входа.";
+  }
+}
+async function sniStart() {
+  if (!sniPlan?.token || $("#sni-start").disabled) return;
+  const plan = sniPlan, x = plan.choices[$("#sni-port").value], publish = !!$("#sni-publish")?.checked;
+  $("#sni-start").disabled = true;
+  $("#sni-body").textContent = "Запускаю задачу…";
+  try {
+    const r = await api("/api/reality", {action:"start", token:plan.token, id:x.id, publish, confirm:true});
+    if (sniPlan !== plan || !sniModal.open) { if (r.error) toast(r.error, "bad"); return; }
+    if (r.error) { $("#sni-body").textContent = r.error; return; }
+    closeModal(sniModal);
+    openJob(r.job, "Смена SNI · " + plan.server);
+    schedule(1500);
+  } catch {
+    if (sniPlan === plan) $("#sni-body").textContent = "Ответ потерян. Проверьте журнал смены SNI.";
+  }
+}
+function nbView(n, sv) {
+  const sid = sv.id, entry = sv.role === "entry", lv = NB_LV[n.level] || ["?", ""];
+  const job = (S.addrjobs || []).filter(j => j.kind === "reality" && j.sid === sid).pop();
   const brands = Object.entries(n.brands || {}).sort((a, b) => b[1] - a[1]).map(([k, c]) => `<span class="chip warn" style="font-size:13px">${esc(k)} ×${c}</span>`).join("");
-  const row = (r, kind) => `<tr><td class="mono">${esc(r.ip)}</td><td>${esc(r.name || "—")}</td>
-    <td>${kind === "foreign" ? `<span style="color:var(--warn)">чужой: ${esc(r.brand)}</span>` : kind === "genuine" ? `<span style="color:var(--ok)">настоящий сайт</span>${r.fit ? ", подойдёт для Reality" : r.fit_why ? ` <span class="dim">· ${esc(r.fit_why)}</span>` : ""}` : `<span class="dim">${r.err ? "TLS не ответил" : !r.name || r.name === "localhost" ? "без имени / самоподписанный" : "имя не указывает на этот адрес"}</span>`}</td>
-    <td class="dim">${esc((r.tls || "").replace("TLSv", "TLS "))}${r.alpn ? ", " + esc(r.alpn) : ""}</td><td class="dim">${esc(r.issuer || "")}</td></tr>`;
-  const all = (n.foreign || []).map((r) => row(r, "foreign")).concat((n.genuine || []).map((r) => row(r, "genuine")), (n.other || []).map((r) => row(r, "other")));
+  const latest = sv.state?.at > n.at && sv.state.data?.entry?.mask;
+  const masks = Array.isArray(latest) ? latest : [];
+  const failed = new Map(masks.filter(m => !m.skip && (!m.ok || m.tls !== "TLSv1.3" || m.alpn !== "h2"))
+    .map(m => [m.sni?.toLowerCase(), !m.ok ? "с входа не открывается" : m.tls !== "TLSv1.3" ? "нет TLS 1.3" : "нет h2"]));
+  const ready = n.genuine.filter(r => r.fit && !failed.has(r.name.toLowerCase()));
+  const rest = [...n.genuine.filter(r => !ready.includes(r)), ...n.foreign, ...n.other];
+  const mine = masks.length ? masks.flatMap(m => (m.names || []).map(name => ({name,port:m.port}))) : n.mine || [];
+  const ports = r => mine.filter(x => x.name?.toLowerCase() === r.name?.toLowerCase()).map(x => x.port);
+  const reason = r => n.genuine.includes(r) ? esc(failed.get(r.name.toLowerCase()) || r.fit_why || "не подходит") :
+    n.foreign.includes(r) ? `<span style="color:var(--warn)">чужой сертификат · ${esc(r.brand)}</span>` :
+    r.err ? "TLS не ответил" : !r.name || r.name === "localhost" ? "без имени / самоподписанный" : "имя не указывает на этот адрес";
+  const table = (list, fit) => `<div style="overflow-x:auto"><table class="nb-t"><thead><tr>
+    <th>Сайт</th><th>IP-адрес</th><th>TLS</th><th>Кем выдан сертификат</th>
+    ${!fit ? "<th>Причина</th>" : entry ? '<th style="text-align:right">REALITY</th>' : ""}
+    </tr></thead><tbody>${list.map(r => `<tr>
+      <td style="white-space:normal;overflow-wrap:anywhere;min-width:160px">${esc(r.name || "—")}
+        ${ports(r).length ? ` <span class="pill sm">SNI · ${esc(ports(r).join(", "))}</span>` : ""}</td>
+      <td class="mono">${esc(r.ip)}</td>
+      <td class="${fit ? "" : "dim"}">${esc((r.tls || "—").replace("TLSv", "TLS "))}${r.alpn ? ", " + esc(r.alpn) : ""}</td>
+      <td class="dim" style="white-space:normal;overflow-wrap:anywhere">${esc(r.issuer || "—")}</td>
+      ${!fit ? `<td class="dim">${reason(r)}</td>` : entry ? `<td style="text-align:right"><button class="btn sm" data-act="sni-plan" data-id="${esc(sid)}" data-k="${esc(r.name)}" data-ip="${esc(r.ip)}" ${job?.status === "run" ? "disabled" : ""}>Установить SNI</button></td>` : ""}
+    </tr>`).join("")}</tbody></table></div>`;
   return `<div style="display:flex;flex-direction:column;gap:8px">
     <div class="row" style="gap:8px 16px;font-size:13px"><span class="row" style="gap:8px"><span class="dot ${lv[1]}"></span><b>${lv[0]}</b></span>
       <span>подсеть <span class="mono">${esc(n.net || "?")}</span>: ответили на 443 — <b>${n.tls}</b> из ${n.total || 254}</span>
       <span>чужих сертификатов — <b style="color:${n.foreign.length ? "var(--warn)" : "var(--ok)"}">${n.foreign.length}</b></span>
-      <span>настоящих сайтов — <b>${n.genuine.length}</b></span></div>
+      <span>настоящих сайтов — <b>${n.genuine.length}</b></span>
+      ${job ? `<button class="btn sm" data-act="addr-log" data-job="${esc(job.id)}" data-title="Смена SNI · ${esc(sv.name)}">${job.status === "run" ? "Меняю SNI…" : "Журнал смены SNI"}</button>` : ""}</div>
     ${brands ? `<div class="chips">${brands}</div>` : ""}
-    ${(n.notes || []).map((x) => `<div class="note-t" style="color:${x.level === "bad" ? "var(--bad)" : x.level === "warn" ? "var(--warn)" : x.level === "ok" ? "var(--ok)" : "var(--soft)"}">• ${esc(x.text)}</div>`).join("")}
-    ${(n.fit || []).length ? `<div class="note-t">Подойдут для маскировки Reality (сайт соседа, TLS 1.3, h2): ${n.fit.map((x) => `<span class="mono" style="color:var(--text)">${esc(x)}</span>`).join(", ")}</div>`
-      : n.genuine.length ? `<div class="note-t dim">Настоящие сайты соседей есть, но для Reality не подходят (нужны TLS 1.3 и h2).</div>` : ""}
-    ${all.length ? `<details data-fold="nb:${esc(sid)}"${ADDR_OPEN.has("nb:" + sid) ? " open" : ""}><summary class="sm muted" style="cursor:pointer">все соседи с портом 443 (${all.length})</summary>
-      <div style="overflow-x:auto;padding-top:8px"><table class="nb-t"><tr><th>адрес</th><th>сертификат на имя</th><th>что это</th><th>TLS</th><th>кем выдан</th></tr>${all.join("")}</table></div></details>` : ""}
+    ${(n.notes || []).filter((x,i) => !i || !failed.size || x.level !== "ok").map((x) => `<div class="note-t" style="color:${x.level === "bad" ? "var(--bad)" : x.level === "warn" ? "var(--warn)" : x.level === "ok" ? "var(--ok)" : "var(--soft)"}">• ${esc(x.text)}</div>`).join("")}
+    ${ready.length ? `<div class="row" style="margin-top:8px"><b>Подходят для REALITY · ${ready.length}</b><span class="sm muted">Сертификат на имя сайта, TLS 1.3 и h2</span></div>${table(ready,true)}` : '<div class="note-t dim">Подходящих сайтов с подтверждённым сертификатом, TLS 1.3 и h2 нет.</div>'}
+    ${rest.length ? `<details data-fold="nb:${esc(sid)}"${ADDR_OPEN.has("nb:" + sid) ? " open" : ""}><summary class="sm muted" style="cursor:pointer;padding:6px 0">${ready.length ? "Остальные соседи" : "Все соседи"} · ${rest.length}</summary>${table(rest,false)}</details>` : ""}
   </div>`;
 }
 const DNS_ST = { ok: ["✓", "var(--ok)", "отвечает"], blocked: ["✗", "var(--bad)", "не отвечает — закрыт или режут"], refused: ["✗", "var(--bad)", "соединение отклонено"],
@@ -3191,7 +4052,7 @@ function renderAddr() {
   const card = (sv) => `<section class="card" id="addr-${esc(sv.id)}"><div class="head"><h3>${esc(sv.name)}</h3><span class="sm muted">${sv.role === "entry" ? "вход" : "выход"}, <span class="mono">${esc(sv.host)}</span></span></div>
     <div style="padding:4px 16px 16px;display:flex;flex-direction:column">
       ${block("geo", sv, "Как видят адрес", "страна по базам и у сервисов, ИИ, хостинг/VPN, репутация — проверка с сервера, 1–3 мин", (g) => geoView(g, null, "geo:" + sv.id))}
-      ${block("nb", sv, "Соседи по подсети", "чьи сертификаты показывают адреса рядом — проверка с этого компьютера, ~30 с", (n) => nbView(n, sv.id))}
+      ${block("nb", sv, "Соседи по подсети", "чьи сертификаты показывают адреса рядом — проверка с этого компьютера, ~30 с", (n) => nbView(n, sv))}
       ${block("dns", sv, "DNS", "какие DNS отвечают (обычный, DoH, DoT) и подменяют ли ответы — проверка с сервера, ~15 с", dnsView)}</div></section>`;
   const ents = S.servers.filter((x) => x.role === "entry"), exs = S.servers.filter((x) => x.role !== "entry");
   m.innerHTML = `<div class="row"><h1>Качество</h1><span class="muted">как сервисы видят адреса серверов, кто живёт с ними по соседству и честен ли DNS</span><div style="flex-grow:1"></div>
@@ -3205,8 +4066,10 @@ function renderAddr() {
 function renderJob() {
   if (!JM || !$("#job-modal").open) return;
   const job = JM.job, st = job ? job.status : "run";
+  const attention = job?.kind === "reality" && job.steps.some(s => s.status === "warn");
   $("#job-body").innerHTML = `<div style="padding:16px 16px;display:flex;flex-direction:column;gap:12px">
     <div class="row">${st === "run" ? `<span class="pill blue">идёт</span><span class="sm muted">окно можно закрыть — задача продолжится в панели, итог появится в журнале</span>`
+      : st === "ok" && attention ? `<span class="pill warn">SNI изменён · проверьте замечания</span>`
       : st === "ok" ? `<span class="pill ok">готово</span>` : `<span class="pill bad">не удалось</span>`}</div>
     ${wzJobView(job)}
     ${job && job.result && job.result.geo ? geoView(job.result.geo) : ""}
@@ -3218,23 +4081,94 @@ function renderJob() {
 function closeJob() { clearTimeout(jmTimer); JM = null; closeModal("#job-modal"); }
 $("#job-modal").addEventListener("cancel", (e) => { e.preventDefault(); closeJob(); });
 
+let diskView = null;
+$("#disk-modal").addEventListener("close", () => { diskView = null; });
+async function openDisk(sid) {
+  const srv = S.servers.find(s => s.id === sid);
+  if (!srv) return;
+  const view = diskView = { id: sid, name: srv.name };
+  $("#disk-title").textContent = "Диск и очистка, " + srv.name;
+  $("#disk-body").innerHTML = `<div class="empty">${spinIcon(true)}Проверяю ядра и план APT…</div>`;
+  showModal("#disk-modal");
+  try {
+    const r = await api("/api/disk", { id: sid, action: "preview" });
+    if (view !== diskView) return;
+    if (r.error) throw Error(r.error);
+    view.data = r;
+    const pkgs = Object.entries(r.packages), bytes = pkgs.reduce((sum, [,n]) => sum + n, r.cache);
+    const versions = pkgs.filter(([name]) => name.startsWith("linux-image-")).map(([name]) => name.slice(12).replace(/-generic$/, ""));
+    const row = (label, n) => `<div class="wz-row"><span style="flex:1">${esc(label)}</span><span>${awgB(n)}</span></div>`;
+    $("#disk-body").innerHTML = `
+      <div class="row" style="justify-content:space-between"><b>Свободно ${awgB(r.free)} из ${awgB(r.total)}</b>
+        ${bytes ? `<span class="pill ok">Можно освободить ≈ ${awgB(bytes)}</span>` : ""}</div>
+      <div>
+        ${row("Скачанные пакеты APT", r.cache)}
+        ${pkgs.length ? `<details><summary style="cursor:pointer">${versions.length === 1 ? "Ядро" : "Ядра"} ${esc(versions.join(", "))} · ${pkgs.length} ${plural(pkgs.length,"пакет","пакета","пакетов")} · ${awgB(bytes-r.cache)}</summary>
+          <div class="sm mono" style="padding-left:16px">${pkgs.map(([name,n]) => row(name,n)).join("")}</div></details>` : ""}
+      </div>
+      <div class="sm muted">Текущее ядро <b>${esc(r.current)}</b>${r.fallback ? ` · запасное <b>${esc(r.fallback)}</b>` : ""}
+        ${r.awg ? "<br>AmneziaWG установлен для обоих ядер." : ""}</div>
+      ${r.reason ? `<div class="sm" style="color:var(--warn)">Ядра пропускаем. ${esc(r.reason)}</div>` : !bytes ? "<div>Сейчас очищать нечего.</div>" : ""}
+      <details class="sm"><summary style="cursor:pointer">Размеры каталогов до очистки</summary>
+        ${Object.entries(r.sizes).map(([path,n]) => row(path,n)).join("")}
+      </details>
+      <div style="border-top:1px solid var(--line);padding-top:12px">
+        <label class="row"><input type="checkbox" id="disk-auto" ${r.auto ? "checked" : ""}>Автоочистка после обновлений и перезагрузок через панель</label>
+        <div class="sm muted" style="margin-top:6px">Только на этом сервере. Удаляем кэш пакетов и старые пакеты ядер из списка автоудаления APT. Сохраняем текущее и запасное ядра. Журналы и списки обновлений остаются.</div>
+      </div>
+      <div class="sm" role="status" id="disk-msg"></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-act="disk" data-id="${esc(sid)}">Проверить заново</button>
+        <button class="btn primary" data-act="disk-clean" ${bytes ? "" : "disabled"}>Очистить сейчас</button></div>`;
+    $("#disk-auto").onchange = () => diskAction(view, true);
+  } catch (e) {
+    if (view === diskView) $("#disk-body").innerHTML = `<div style="color:var(--bad)">${esc(e.message)}</div><button class="btn" data-act="disk" data-id="${esc(sid)}">Повторить</button>`;
+  }
+}
+async function diskAction(view, auto) {
+  const { id, name, data } = view, cb = $("#disk-auto"), msg = $("#disk-msg");
+  const question = auto ? `Включить очистку на «${name}» после обновлений и перезагрузок через панель? Будущие очистки пройдут без отдельного подтверждения.`
+    : `Очистить «${name}» сейчас? Будут удалены только указанные пакеты и кэш APT. Перезагрузки не будет.`;
+  if ((!auto || cb.checked) && !confirm(question)) { cb.checked = data.auto; return; }
+  const controls = [...$("#disk-body").querySelectorAll("button,input")].filter(el => !el.disabled);
+  controls.forEach(el => el.disabled = true);
+  msg.textContent = "";
+  try {
+    const r = await api("/api/disk", { id, host: data.host, ...(auto ? { action:"auto", enabled:cb.checked } : { action:"clean", token:data.token }) });
+    if (view !== diskView) return;
+    if (r.error) throw Error(r.error);
+    if (auto) {
+      data.auto = r.auto;
+      msg.textContent = r.auto ? "Автоочистка включена." : "Автоочистка выключена.";
+    } else {
+      closeModal("#disk-modal");
+      if ($("#pkg-modal").open) closePkgs();
+      openJob(r.job, "Очистка диска, " + name);
+    }
+  } catch (e) { cb.checked = data.auto; msg.textContent = e.message; }
+  finally { controls.forEach(el => el.disabled = false); }
+}
+
 let PK = null, pkTimer = 0;
 async function openPkgs(sid, refresh) {
   const srv = S.servers.find((x) => x.id === sid);
   if (!srv) return;
   if (!PK || PK.sid !== sid) PK = { sid, name: srv.name, reboot: false };
+  const request = PK;
   PK.loading = true; PK.err = ""; PK.refresh = !!refresh;
   $("#pkg-title").textContent = "Обновления, " + srv.name;
   showModal("#pkg-modal");
+  renderPkgs();
   if (PK.jobId) pkPoll();
   else {                      // обновление этого сервера уже идёт (окно закрывали) — показать его
     const r = await apiGet("/api/prov/jobs");
+    if (PK !== request) return;
     const j = (r.jobs || []).filter((x) => x.kind === "upgrade" && x.sid === sid && x.status === "run").pop();
     if (j) { PK.jobId = j.id; PK.job = null; pkPoll(); }
   }
   renderPkgs();
   const r = await api("/api/pkgs", { id: sid, refresh: !!refresh });
-  if (!PK || PK.sid !== sid) return;
+  if (refresh && !r.error) schedule(0);
+  if (PK !== request) return;
   PK.loading = false;
   if (r.error) PK.err = r.error; else PK.info = r;
   renderPkgs();
@@ -3268,25 +4202,32 @@ function renderPkgs() {
     const lg = $("#pk-log"); if (lg) lg.scrollTop = lg.scrollHeight;
     return;
   }
-  if (PK.loading && !info) {
-    b.innerHTML = `<div class="empty">${PK.refresh ? "Обновляю списки пакетов (apt-get update) и смотрю, что вышло… до минуты." : "Смотрю, какие обновления есть…"}</div>`;
+  if (PK.loading) {
+    b.innerHTML = `<div class="empty">${PK.refresh ? "Обновляю списки пакетов (apt-get update) и проверяю обновления…" : "Смотрю, какие обновления есть…"}</div>`;
     return;
   }
   if (PK.err) { b.innerHTML = `<div class="empty" style="color:var(--bad)">${esc(PK.err)}</div><div class="row" style="padding:0 16px 16px"><button class="btn" data-act="pkgs-refresh">Попробовать ещё раз</button></div>`; return; }
   const items = info.items || [], todo = items.filter((x) => !x.held), held = items.filter((x) => x.held);
   const v = info.verdict || {};
+  const hours = info.apt_checked_hours;
+  const source = info.refresh_rc === 0 ? "Списки APT проверены только что"
+    : hours != null && hours <= 48 ? "По локальным спискам APT, проверены " + (hours ? hours + " ч назад" : "менее часа назад")
+    : "По локальным спискам APT";
+  const localOnly = info.refresh_rc !== 0 && (hours == null || hours > 48);
+  const uncertain = !items.length && (localOnly || !info.security_index);
   const tagPill = (t) => `<span class="iss ${t.level === "warn" ? "" : "info"}">${esc(t.label)}</span>`;
   const row = (x) => `<div class="pk-row"><span style="font-weight:500;word-break:break-all">${esc(x.name)}</span>
     <span class="ver">${esc(x.old)} → ${esc(x.new)}</span>
     <span class="pk-tags">${x.security ? `<span class="iss" style="background:var(--ok-bg);color:var(--ok)">безопасность</span>` : ""}${(x.tags || []).map(tagPill).join("")}</span></div>`;
   h += `<div style="padding:16px 16px;display:flex;flex-direction:column;gap:12px">
-    <div class="row"><span class="pill ${v.level === "warn" ? "warn" : "ok"}">${esc(v.text || "")}</span>
+    <div class="row"><span class="pill ${uncertain ? "info" : v.level === "warn" ? "warn" : "ok"}">${uncertain ? "По спискам обновлений нет" : esc(v.text || "")}</span>
       ${info.todo ? `<span class="sm muted">к установке: ${info.todo}${info.security ? ", из них безопасность: " + info.security : ""}</span>` : ""}</div>
     ${(info.notes || []).map((n) => `<div class="pk-note"><span class="dot ${n.level === "warn" ? "warn" : ""}" style="margin-top:8px"></span><span>${n.label ? `<b>${esc(n.label)}:</b> ` : ""}${esc(n.text)}</span></div>`).join("")}
-    <span class="sm dim">Списки пакетов обновлялись ${info.lists_at ? esc(ago(info.lists_at)) : "давно"}, ядро ${esc(info.kernel || "")}, ${esc(upFmt(info.uptime_s || 0))}${info.reboot_required ? `, <span style="color:var(--warn)">ждёт перезагрузки${(info.reboot_pkgs || []).length ? " (" + esc(info.reboot_pkgs.join(", ")) + ")" : ""}</span>` : ""}</span></div>`;
+    ${!localOnly && !info.security_index ? '<span class="sm muted">Не удалось подтвердить наличие индекса безопасности. Проверьте, подключён ли репозиторий обновлений безопасности.</span>' : ""}
+    <span class="sm dim">${esc(source)}, ядро ${esc(info.kernel || "")}, ${esc(upFmt(info.uptime_s || 0))}${info.reboot_required ? `, <span style="color:var(--warn)">ждёт перезагрузки${(info.reboot_pkgs || []).length ? " (" + esc(info.reboot_pkgs.join(", ")) + ")" : ""}</span>` : ""}</span></div>`;
   if (todo.length) { h += `<div class="grp" style="border-top:1px solid var(--border)">Будут установлены, ${todo.length}</div>`; h += todo.map(row).join(""); }
   if (held.length) h += `<details${keep("pk-held")} style="border-top:1px solid var(--border)"><summary class="sm muted" style="padding:12px 16px;cursor:pointer">Отложены Ubuntu, ${held.length} — их выкатывают постепенно, поставятся сами в следующие дни</summary>${held.map(row).join("")}</details>`;
-  if (!items.length) h += `<div class="empty" style="border-top:1px solid var(--border)">Все пакеты свежие.</div>`;
+  if (!items.length) h += `<div class="empty" style="border-top:1px solid var(--border)">${localOnly ? "Чтобы свериться с репозиториями, нажмите «Проверить заново». Пакеты не установятся." : "По этим спискам доступных обновлений нет."}</div>`;
   h += `<div class="row" style="padding:16px 16px;border-top:1px solid var(--border)">
     ${todo.length ? `<label class="wz-chk" style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="pk-reboot" ${PK.reboot ? "checked" : ""}> перезагрузить после установки, если потребуется</label>` : ""}
     <div style="flex-grow:1"></div>
@@ -4027,13 +4968,304 @@ async function qRun() {
   if (page === "quality") renderQuality();
 }
 
+// ------------------------------------------------------------------ безопасность
+const SECURITY_TABS = [["audit", "Аудит"], ["changes", "Изменения"], ["fw", "Фаервол"]];
+const SEC = { selected: "", scope: "all", filter: "", trend: "", offset: 0, key: "", loading: null, view: null };
+const SEC_RANK = {bad: 3, warn: 2, unknown: 1, ok: 0, info: 0};
+const securityHref = id => id === "audit" ? "#/security" : "#/security/" + id;
+function securityTab() {
+  if (location.hash === "#/fw" || location.hash === "#/security/fw") return "fw";
+  return location.hash === "#/security/changes" ? "changes" : "audit";
+}
+const secStatus = s => S.security?.servers?.[s.id] || {};
+const secBusy = s => isRun("security:" + s.id);
+function securityBadge(s) {
+  const {issues, overviewPending: pending, critical, error, missing} = secStatus(s);
+  const a = error ? "сбой проверки" : issues ? issues + " " + plural(issues,"замечание","замечания","замечаний") :
+    missing ? "нет данных · " + missing : "";
+  const scope = error ? "all" : issues ? "issues" : "missing";
+  return (a ? `<a class="iss ${critical ? "bad" : ""}" href="#/security" data-sec-id="${esc(s.id)}" data-sec-start="${scope}">Аудит · ${a}</a>` : "") +
+    (pending ? `<a class="iss" href="#/security/changes" data-sec-pending="${esc(s.id)}">Новых предупреждений · ${pending}</a>` : "");
+}
+function fetchSecurity() {
+  if (SEC.filter && !S.servers.some(s => s.id === SEC.filter)) { SEC.filter = ""; SEC.offset = 0; }
+  const query = new URLSearchParams({id:SEC.filter, trend:SEC.trend, offset:SEC.offset});
+  const key = JSON.stringify([S.security?.rev, S.servers.map(s => [s.id,s.name,s.host]), query.toString()]);
+  if (SEC.key === key) { SEC.loading = null; return true; }
+  if (SEC.loading !== key) {
+    SEC.loading = key;
+    apiGet("/api/security?" + query).then(view => {
+      if (SEC.loading !== key) return;
+      if (view.error) throw Error(view.error);
+      SEC.loading = null;
+      if (SEC.offset && SEC.offset >= view.count) SEC.offset = 0;
+      else { SEC.view = view; SEC.key = key; }
+      renderSecurity();
+    }).catch(() => {
+      if (SEC.loading !== key) return;
+      SEC.loading = null;
+      if (page === "security" && securityTab() !== "fw") {
+        const panel = $("#sec-body");
+        panel._html = "";
+        panel.innerHTML = '<div class="banner">Не удалось загрузить аудит. Панель повторит запрос автоматически.</div>';
+      }
+    });
+  }
+  return false;
+}
+// В сохранённых аудитах пояснение и список событий находятся в одном поле note.
+// Неизвестный формат оставляем целиком, не отбрасывая части записи.
+function secExplanation(r) {
+  function pairs(caption, headings, items) {
+    if (!items?.length) return "";
+    return `<table class="sec-events sec-diff"><caption>${caption}</caption>
+      <thead><tr>${headings.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead>
+      <tbody>${items.map(pair => `<tr>${pair.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+  const changes = pairs("С прошлого успешного сравнения", ["Было", "Стало"], r.diff);
+  const files = pairs("Расхождения с базой dpkg", ["Файл", "Результат"], r.files);
+  const list = r.inventory?.length ? `<ul class="sec-inventory mono sm" aria-label="${esc(r.title)}">
+    ${r.inventory.map(v => `<li>${esc(v)}</li>`).join("")}</ul>` : "";
+  return changes + secNote(r) + files + list;
+}
+function secNote(r) {
+  const text = r.note || "";
+  const ssh = r.id === "logins", keys = r.id === "authorized";
+  if (!ssh && !keys && r.id !== "guest") return `<p>${esc(text)}</p>`;
+  const marker = keys ? "Изменения видны в журнале. " : "За 7 дней, время ПК. ";
+  const at = text.indexOf(marker);
+  const intro = at < 0 ? text : text.slice(0, keys ? at + marker.length : at);
+  const paragraphs = intro.trim().split(/ (?=Доверенн|Самая ранняя запись|Не удалось разобрать|За 7 дней найдено)/)
+    .map(p => `<p>${esc(p)}</p>`).join("");
+  if (at < 0 || !text.slice(at + marker.length).trim()) return paragraphs;
+
+  const entries = text.slice(at + marker.length).split(" • ");
+  const more = entries.at(-1) === "Показаны последние 12." ? entries.pop() : "";
+  const headings = ssh ? ["Время на ПК", "IP-адрес", "Пользователь", "Способ", "Отпечаток ключа"] :
+    keys ? ["Пользователь", "Отпечаток ключа"] : ["Время на ПК", "Событие"];
+  const rows = [];
+  for (const entry of entries) {
+    const parts = entry.trim().split(" · ");
+    if (parts.length !== (ssh ? 4 : 2)) return esc(text);
+    let cells = parts;
+    if (ssh) {
+      const [time, user, ip, auth] = parts;
+      const [method, ...fingerprint] = auth.split(" ");
+      const label = method === "publickey" ? "По ключу" : method === "password" ? "Пароль" : method;
+      cells = [time, ip, user, label, fingerprint.join(" ") || "—"];
+    }
+    const values = cells.map(esc);
+    if (ssh) values[1] = values[1].replaceAll(":", ":<wbr>");
+    rows.push(`<tr>${values.map(v => `<td>${v}</td>`).join("")}</tr>`);
+  }
+  return `${paragraphs}<table class="sec-events sec-${esc(r.id)}" aria-label="${esc(r.title)}">
+    ${keys ? "" : `<caption>${ssh ? "Входы вне списка" : "События"} за 7 дней${more ? " · " + esc(more) : ""}</caption>`}
+    <thead><tr>${headings.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead>
+    <tbody>${rows.join("")}</tbody></table>`;
+}
+function securityAudit() {
+  const all = S.servers.map(s => {
+    const st = secStatus(s);
+    const level = st.critical ? "bad" : st.issues || st.error ? "warn" : st.missing || !st.at ? "unknown" : "ok";
+    return {s, st, level};
+  });
+  const chosen = all.find(x => x.s.id === SEC.selected) ||
+    all.reduce((a,b) => SEC_RANK[a.level] >= SEC_RANK[b.level] ? a : b);
+  SEC.selected = chosen.s.id;
+  const list = all.map(({s,st,level}) => {
+    const n = st.issues;
+    const caption = secBusy(s) ? "Проверка…" : st.error ? "Сбой аудита" : !st.at ? "Нет данных" :
+      n ? n + " " + plural(n,"замечание","замечания","замечаний") : st.missing ? "Нет данных · " + st.missing : "В порядке";
+    return `<button class="sec-server" data-sec-id="${esc(s.id)}" aria-pressed="${s.id === SEC.selected}">
+      <span><strong>${esc(s.name)}</strong><span class="sm muted">${s.role === "entry" ? "Вход" : "Выход"}</span></span>
+      <span class="pill ${level}">${caption}</span></button>`;
+  }).join("");
+  const {s,st} = chosen, rows = SEC.view.results[s.id] || [];
+  const issues = rows.filter(r => !r.reviewed && SEC_RANK[r.level] >= 2);
+  const reviewed = rows.filter(r => r.reviewed);
+  const missing = rows.filter(r => r.level === "unknown");
+  const scopes = [["all","Все",rows], ["issues","Замечания",issues], ["missing","Нет данных",missing], ["reviewed","Просмотренные",reviewed]];
+  const filters = scopes.map(([key,label,items]) =>
+    `<button id="sec-${key}" class="q-chip${SEC.scope === key ? " on" : ""}" data-sec-scope="${key}"
+      aria-pressed="${SEC.scope === key}">${label} · ${items.length}</button>`).join("");
+  const visible = scopes.find(([key]) => key === SEC.scope)[2];
+  let group = "", details = "";
+  for (const r of visible) {
+    if (r.group !== group) {
+      group = r.group;
+      details += `<h3 class="sec-group">${esc(group)}</h3>`;
+    }
+    const isFw = ["ufw","ports","ufw_rules"].includes(r.id);
+    const packages = r.id === "packages" && s.has_password ?
+      `<div style="margin-top:8px"><button class="btn sm" data-act="pkgs" data-id="${esc(s.id)}">Открыть обновления</button></div>` : "";
+    const events = r.id === "logins" || r.id === "guest";
+    const hint = r.reviewed ? "Проверка продолжается. При изменении результата замечание вернётся." :
+      events ? "Отметка охватит все события этого пункта. Новые события появятся в замечаниях." :
+      "Снять с обзора до изменения результата. Проверка продолжится.";
+    const review = r.reviewCode ? `<div class="sec-review">
+      <button class="btn sm" data-sec-action="review" data-server="${esc(s.id)}" data-item="${esc(r.id)}"
+        data-code="${esc(r.reviewCode)}" data-review="${!r.reviewed}">${r.reviewed ? "Вернуть в замечания" : "Отметить просмотренным"}</button>
+      <span class="sm muted">${hint}</span></div>` : "";
+    const level = r.reviewed ? "info" : r.level;
+    const apt = r.id === "packages" && r.total != null;
+    const title = apt ? "Обновления пакетов" : r.title;
+    const value = apt && r.total && r.level !== "unknown"
+      ? "Всего — " + r.total + " · по безопасности — " + r.securityCount : r.value;
+    details += `<details data-sec-check="${esc(r.id)}"${r.reviewed ? ' class="sec-reviewed"' : ""}><summary><span class="dot ${level}"></span>
+      <span>${esc(title)}</span><span class="pill ${level}">${r.reviewed ? "Просмотрено · " : ""}${esc(value)}</span>
+      <time class="sm muted" title="${new Date(r.at*1000).toLocaleString("ru-RU")}">${ago(r.at)}</time></summary>
+      <div class="sec-explain">${secExplanation(r)}${packages}${isFw ? '<a href="#/security/fw">Перейти к фаерволу →</a>' : ""}${review}</div></details>`;
+  }
+  const hours = S.settings.security_hours;
+  return `<section class="card sec-layout">
+    <div class="sec-list"><h3>Серверы <span class="muted">${all.length}</span></h3>${list}
+      <button class="btn sm" data-sec-action="all" ${!S.servers.some(x=>x.has_password && !secBusy(x)) ? "disabled" : ""}>Проверить все</button></div>
+    <div class="sec-audit"><div class="row"><h2>${esc(s.name)}</h2>
+      <button class="btn primary" data-sec-action="audit" ${secBusy(s)||!s.has_password ? "disabled" : ""}>${secBusy(s) ? "Проверяю…" : "Проверить сейчас"}</button></div>
+      <div class="sec-sub row"><span>${st.at ? "Аудит " + ago(st.at) : "Пока нет результатов"}</span>
+      ${rows.length ? `<div class="sec-scopes" role="group" aria-label="Показать проверки">${filters}</div>` : ""}</div>
+      ${st.error ? `<div class="banner">${esc(st.error)} ${st.at ? "Ниже — последние полученные данные." : ""}</div>` : ""}
+      ${!s.has_password ? '<div class="banner">Укажите пароль SSH в разделе «Серверы и пароли».</div>' : ""}
+      ${details || (rows.length ? `<div class="empty">${SEC.scope === "missing" ? "Данные получены по всем пунктам." :
+        SEC.scope === "reviewed" ? "Просмотренных замечаний нет." : "Непросмотренных замечаний нет."}${SEC.scope === "issues" && missing.length ? ` <button class="btn sm" data-sec-scope="missing">Показать непроверенные пункты · ${missing.length}</button>` : ""}</div>` : "")}</div></section>
+    <div class="sm muted">Проверки только читают данные. ${hours ? "Автоматически каждые " + hours + " ч, пока запущена панель." : "Автоматическая проверка выключена."} <a href="#/settings/security">Настроить расписание и хранение</a></div>`;
+}
+const SEC_TRENDS = {bad:"Ухудшение",warn:"Внимание",ok:"Улучшение",changed:"Изменение"};
+function securityChanges() {
+  const options = (values, active) => values.map(([k,v]) => `<option value="${esc(k)}" ${active === k ? "selected" : ""}>${esc(v)}</option>`).join("");
+  const {events,count} = SEC.view;
+  let day = "", body = "";
+  for (const e of events) {
+    const dt = new Date(e.at * 1000), date = dt.toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"});
+    if (date !== day) body += `<tr><th colspan="6">${date}</th></tr>`;
+    day = date;
+    const ack = e.ack ? '<div class="sm muted">Подтверждено</div>' : ["warn","bad"].includes(e.trend) ?
+      `<button class="btn sm" data-sec-action="ack" data-event="${e.id}">Я знаю об этом</button>` : "";
+    const after = e.to.split(" • ").map((line,i) => i ? `<span class="sec-next">${esc(line)}</span>` : esc(line)).join("");
+    body += `<tr><td class="mono sm">${dt.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}</td>
+      <td><a href="#/security" data-sec-id="${esc(e.server)}">${esc(e.name)}</a></td><td>${esc(e.title)}</td>
+      <td>${esc(e.from)}</td><td>${after}</td><td>${e.superseded ? '<span class="pill">Неактуально</span>' : `<span class="pill ${e.trend}">${SEC_TRENDS[e.trend]}</span>${ack}`}</td></tr>`;
+  }
+  return `<section class="card sec-log"><div class="head"><h3>Журнал изменений <span class="muted">${count}</span></h3>
+    <div class="row"><select id="sec-filter" aria-label="Сервер"><option value="">Все серверы</option>${options(S.servers.map(s=>[s.id,s.name]),SEC.filter)}</select>
+    <select id="sec-trend" aria-label="Тип изменения"><option value="">Все изменения</option>${options([["pending","Требуют внимания"],["bad","Ухудшения"],["warn","Предупреждения"],["ok","Улучшения"],["changed","Прочие"]],SEC.trend)}</select></div></div>
+    ${body ? `<div style="overflow:auto"><table><thead><tr><th>Время</th><th>Сервер</th><th>Проверка</th><th>Было</th><th>Стало</th><th>Оценка</th></tr></thead><tbody>${body}</tbody></table></div>` :
+      `<div class="empty">${SEC.filter || SEC.trend ? "По этим фильтрам изменений нет." : "Пока без изменений. Первое наблюдение задаёт исходное состояние."}</div>`}
+    ${count > 50 ? `<div class="row sec-pages"><button class="btn sm" data-sec-action="prev" ${SEC.offset ? "" : "disabled"}>Назад</button>
+      ${SEC.offset+1}–${SEC.offset+events.length} из ${count}<button class="btn sm" data-sec-action="next" ${SEC.offset+50<count ? "" : "disabled"}>Далее</button></div>` : ""}</section>
+    <div class="sm muted">Время показывает, когда панель заметила изменение. Журнал хранится на этом ПК ${S.settings.security_days} дн. Подтверждение снимает уведомление, запись остаётся в журнале.</div>`;
+}
+document.addEventListener("click", async e => {
+  const pending = e.target.closest("[data-sec-pending]");
+  if (pending) {
+    SEC.filter = pending.dataset.secPending; SEC.trend = "pending"; SEC.offset = 0;
+    return;
+  }
+  const b = e.target.closest("[data-sec-action]");
+  if (!b || b.disabled) return;
+  const a = b.dataset.secAction;
+  if (a === "prev" || a === "next") {
+    SEC.offset += a === "prev" ? -50 : 50;
+    b.disabled = true;
+    renderSecurity();
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
+  b.disabled = true;
+  try {
+    const request = a === "review" ? {action:a, id:b.dataset.server, item:b.dataset.item,
+      code:b.dataset.code, reviewed:b.dataset.review === "true"} :
+      a === "ack" ? {action:"ack",event:Number(b.dataset.event)} : {action:"audit",id:a === "all" ? "" : SEC.selected};
+    const r = await api("/api/security", request);
+    if (r.error) toast(r.error,"bad");
+    else if (a === "review") toast(request.reviewed ? "Перенесено в «Просмотренные»" : "Замечание возвращено");
+    else if (a === "all") toast("Запущено проверок — " + r.count);
+    await load();
+  } catch { toast("Панель не ответила. Обновите страницу.","bad"); }
+  finally { if (b.isConnected) b.disabled = false; }
+});
+function renderSecurity() {
+  if (page !== "security") return;
+  const tab = securityTab(), root = $("#main");
+  if (root.querySelector("#sec-" + tab + '[aria-selected="true"]') === null) {
+    const tabs = SECURITY_TABS.map(([id,label]) => `<a id="sec-${id}" href="${securityHref(id)}" role="tab" aria-selected="${tab===id}"
+      aria-controls="sec-body" tabindex="${tab===id ? 0 : -1}" style="text-decoration:none">${label}</a>`).join("");
+    root.innerHTML = `<h1>Безопасность</h1><div id="sec-tabs" class="ai-tabs" role="tablist" aria-label="Безопасность">${tabs}</div>
+      <div class="sec-body" id="sec-body" role="tabpanel" aria-labelledby="sec-${tab}"></div>`;
+  }
+  const pending = S.servers.reduce((n,s) => n + (secStatus(s).pending || 0), 0);
+  $("#sec-changes").textContent = pending ? "Изменения · " + pending : "Изменения";
+  if (tab === "fw") { renderFw(); return; }
+  if (S.servers.length && !fetchSecurity()) {
+    if (!$("#sec-body").childElementCount) $("#sec-body").innerHTML = '<div class="empty">Загрузка…</div>';
+    return;
+  }
+  const panel = $("#sec-body");
+  const html = !S.servers.length ? '<div class="empty">Добавьте сервер в разделе «Серверы и пароли».</div>' :
+    tab === "audit" ? securityAudit() : securityChanges();
+  if (panel._html === html) return;
+  const same = panel.dataset.server === SEC.selected && panel.dataset.scope === SEC.scope;
+  const expanded = same ? [...panel.querySelectorAll("details[open]")].map(x => x.dataset.secCheck) : null;
+  const active = document.activeElement;
+  const focus = panel.contains(active) ? active : null;
+  panel.innerHTML = html;
+  panel._html = html;
+  panel.dataset.server = SEC.selected;
+  panel.dataset.scope = SEC.scope;
+  if (expanded) {
+    for (const el of panel.querySelectorAll("details")) el.open = expanded.includes(el.dataset.secCheck);
+  } else if (tab === "audit" && ["missing","reviewed"].includes(SEC.scope)) {
+    for (const el of panel.querySelectorAll("details")) el.open = true;
+  } else {
+    const first = panel.querySelector("details:has(.dot.bad), details:has(.dot.warn)");
+    if (first) first.open = true;
+  }
+  if (focus) {
+    const key = focus.closest("details")?.dataset.secCheck;
+    const target = focus.id ? document.getElementById(focus.id) : key ? panel.querySelector('[data-sec-check="'+key+'"] summary') :
+      [...panel.querySelectorAll("[data-sec-id]")].find(el => el.dataset.secId === focus.dataset.secId);
+    target?.focus({preventScroll:true});
+  }
+}
+document.addEventListener("click", e => {
+  const scope = e.target.closest("[data-sec-scope]");
+  if (scope) {
+    SEC.scope = scope.dataset.secScope;
+    renderSecurity();
+    $("#sec-" + SEC.scope)?.focus({preventScroll:true});
+    return;
+  }
+  const el = e.target.closest("[data-sec-id]");
+  if (!el) return;
+  SEC.selected = el.dataset.secId;
+  SEC.scope = el.dataset.secStart || "all";
+  if (el.tagName === "BUTTON") renderSecurity();
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "sec-filter") SEC.filter = e.target.value;
+  else if (e.target.id === "sec-trend") SEC.trend = e.target.value;
+  else return;
+  SEC.offset = 0;
+  renderSecurity();
+});
+document.addEventListener("keydown", e => {
+  const current = e.target.closest("#sec-tabs [role=tab]");
+  if (!current) return;
+  const tabs = [...$("#sec-tabs").children], i = tabs.indexOf(current);
+  const next = {ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1," ":i}[e.key];
+  if (!Number.isInteger(next)) return;
+  e.preventDefault();
+  tabs[next].click();
+});
+
 // ------------------------------------------------------------------ фаервол
 
 const FW_OPEN = new Set();          // какие «подробно» раскрыты — не схлопывать при обновлении
 const FW_VERDICT = { keep: ["останется открытым", "ok"], close: ["закроется", "warn"], auto: ["само", ""] };
 function renderFw() {
-  const m = $("#main"), any = S.servers.some((s) => isRun("fw:" + s.id));
-  let h = `<div class="row"><h1>Фаервол</h1><div style="flex-grow:1"></div>
+  if (page !== "security" || securityTab() !== "fw" || !$("#sec-body")) return;
+  const m = $("#sec-body"), any = S.servers.some((s) => isRun("fw:" + s.id));
+  let h = `<div class="row"><h3>Правила и порты</h3><div style="flex-grow:1"></div>
     <button class="btn primary" data-act="fw-check" ${any ? "disabled" : ""}>${spinIcon(any)}${any ? "Проверяю…" : "Проверить все серверы"}</button></div>
     <div class="muted">«Проверить» только смотрит: что слушает каждый сервер и что останется открытым, когда включим фаервол (ufw). «Включить фаервол» — по одному серверу: панель замерит, как всё работает, включит ufw и проверит снова; если что-то перестанет работать — сразу выключит обратно, а если потеряет связь с сервером — ufw выключится сам через 5 минут. Начните с резервного входа, потом выход, основной вход — последним.</div>`;
   const G = S.gov || {}, gBusy = S.running.some((k) => k.startsWith("govon:") || k.startsWith("fwon:"));
@@ -4221,6 +5453,13 @@ document.addEventListener("click", async (ev) => {
     if (sv && sv.role === "exit" && entriesOf().some((e) => e.has_password)) { if ($("#term-menu")) closeTermMenu(); else termMenu(b, id); } else openTerm(id); return; }
   if (a === "term-go") { closeTermMenu(); openTerm(id, b.dataset.via); return; }
   if (a === "close-term") { closeTerm(); return; }
+  if (a === "rotate-log") { openJob(b.dataset.job, "Смена ключей канала"); return; }
+  if (a === "rotate-plan") { rotationPlan(b); return; }
+  if (a === "rotate-close") { rotationOffer = null; closeModal("#rotate-modal"); return; }
+  if (a === "rotate-start") { rotationStart(); return; }
+  if (a === "disk" || a === "disk-pkgs") { openDisk(id || PK.sid); return; }
+  if (a === "close-disk") { closeModal("#disk-modal"); return; }
+  if (a === "disk-clean") { diskAction(diskView, false); return; }
   if (a === "pkgs") { openPkgs(id); return; }
   if (a === "mask") { ADDR_FOCUS = id; location.hash = "#/addr"; return; }
   if (a === "close-job") { closeJob(); return; }
@@ -4264,6 +5503,9 @@ document.addEventListener("click", async (ev) => {
     openJob(r.job, "Как видят адрес, " + sv.name); return;
   }
   if (a === "geo-show") { ADDR_FOCUS = id; location.hash = "#/addr"; return; }
+  if (a === "sni-plan") { sniOpen(b); return; }
+  if (a === "sni-close") { closeModal(sniModal); return; }
+  if (a === "sni-start") { sniStart(); return; }
   if (a === "addr-geo" || a === "addr-nb" || a === "addr-dns") {
     const r = await api("/api/" + a.slice(5), { id });
     if (r.error) { alert(r.error); return; }
@@ -4276,8 +5518,21 @@ document.addEventListener("click", async (ev) => {
     if (r.error) { alert(r.error); return; }
     S = await api("/api/state"); renderAddr(); schedule(1500); return;
   }
-  if (a === "awg-refresh") { awgLoad(); return; }
-  if (a === "proto-tab") { AWG.tab = b.dataset.tab; MAP.linkFrom = ""; renderAwg(); return; }
+  if (a === "sub-ips-close") { closeModal("#sub-ips-modal"); return; }
+  if (a === "sub-ips-refresh" && subIpRequest) { subIps(subIpRequest.client); return; }
+  if (a === "sub-copy" || a === "sub-open" || a === "sub-ips") {
+    const client = SUBS.data?.servers.flatMap(s => s.clients).find(c => c.key === b.dataset.k);
+    if (!client) return;
+    if (a === "sub-ips") subIps(client);
+    else if (a === "sub-copy") subCopy(client);
+    else subOpen(client);
+    return;
+  }
+  if (a === "sub-log") { openJob(b.dataset.job, "Перевыпуск подписки"); return; }
+  if (a === "sub-next") { subNext(); return; }
+  if (a === "sub-close") { closeModal("#sub-modal"); return; }
+  if (a === "awg-refresh") { AWG.tab === "subscriptions" ? subsLoad() : awgLoad(); return; }
+  if (a === "proto-tab") { AWG.tab = b.dataset.tab; MAP.linkFrom = ""; AWG.tab === "subscriptions" ? subsLoad() : renderAwg(); return; }
   if (a === "map-mode") { MAP.mode = b.dataset.v; MAP.linkFrom = ""; MAP.fit = true; MAP.user = false; if (MAP.mode !== "trace") MAP.tr.res = {}; renderAwg(); if (MAP.mode === "load") awgLoad(); return; }
   if (a === "map-link") { if (MAP.suppressClick) return; MAP.linkFrom = id; renderAwg(); requestAnimationFrame(() => { const s = $("#map-link-x"); if (s) s.focus(); }); return; }
   if (a === "map-link-cancel") { const eid = MAP.linkFrom; MAP.linkFrom = ""; renderAwg(); requestAnimationFrame(() => { const p = document.querySelector(`[data-plus="${CSS.escape(eid)}"]`); if (p) p.focus(); }); return; }
@@ -4689,12 +5944,12 @@ async function load() {
     S = await api("/api/state");
     if (bootSeen && S.boot !== bootSeen && !srvDirty && !setDirty) { location.reload(); return; }   // панель перезапустилась (обновление)
     bootSeen = S.boot;
-    const p = location.hash.startsWith("#/servers") ? "servers" : location.hash.startsWith("#/settings") ? "settings" : location.hash.startsWith("#/new") ? "new" : location.hash.startsWith("#/sites") ? "sites" : location.hash.startsWith("#/fw") ? "fw" : location.hash.startsWith("#/quality") ? "quality" : location.hash.startsWith("#/addr") ? "addr" : location.hash.startsWith("#/awg") ? "awg" : location.hash.startsWith("#/zapret") ? "zapret" : location.hash.startsWith("#/ai") ? "ai" : "overview";
+    const p = location.hash.startsWith("#/servers") ? "servers" : location.hash.startsWith("#/settings") ? "settings" : location.hash.startsWith("#/new") ? "new" : location.hash.startsWith("#/sites") ? "sites" : (location.hash.startsWith("#/security") || location.hash === "#/fw") ? "security" : location.hash.startsWith("#/quality") ? "quality" : location.hash.startsWith("#/addr") ? "addr" : location.hash.startsWith("#/awg") ? "awg" : location.hash.startsWith("#/zapret") ? "zapret" : location.hash.startsWith("#/ai") ? "ai" : "overview";
     const entering = p !== page;
     if (entering && p !== "settings") window.scrollTo({ top: 0, left: 0, behavior: "instant" });   // ссылки на карточки задают позицию при отрисовке
-    if (p !== page || (p === "servers" && !$("#srvlist"))) { page = p; if (p === "servers") { render(); renderServers(); } if (p === "settings") { render(); renderSettings(); } if (p === "new") { render(); await wzEnter(); } if (p === "sites") { render(); renderSites(); } if (p === "fw") { render(); renderFw(); } if (p === "quality") { render(); renderQuality(); } if (p === "addr") { render(); renderAddr(); } if (p === "awg") { render(); awgEnter(); } if (p === "zapret") { render(); renderZapret(); } if (p === "ai") { render(); renderAi(); } }
+    if (p !== page || (p === "servers" && !$("#srvlist"))) { page = p; if (p === "servers") { render(); renderServers(); } if (p === "settings") { render(); renderSettings(); } if (p === "new") { render(); await wzEnter(); } if (p === "sites") { render(); renderSites(); } if (p === "security") { render(); renderSecurity(); } if (p === "quality") { render(); renderQuality(); } if (p === "addr") { render(); renderAddr(); } if (p === "awg") { render(); awgEnter(); } if (p === "zapret") { render(); renderZapret(); } if (p === "ai") { render(); renderAi(); } }
     else if (p === "sites") { if (!BYP_EDIT && !NEWB) renderBypasses(); renderDpi(); }   // пока правите цепочку — обходы не перерисовывать
-    else if (p === "fw") renderFw();
+    else if (p === "security") renderSecurity();
     else if (p === "addr") renderAddr();
     else if (p === "ai") renderAi();
     if (entering && p === "settings") scrollSettings();
@@ -4706,6 +5961,12 @@ async function load() {
   schedule(S && (S.running.length || (S.addrjobs || []).some((j) => j.status === "run") || (S.ai && S.ai.run)) ? 1500 : 6000);
 }
 window.addEventListener("hashchange", (event) => {
+  if (page === "security" && (location.hash.startsWith("#/security") || location.hash === "#/fw")) {
+    renderSecurity();
+    $("#sec-" + securityTab()).focus({preventScroll:true});
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
   if (page === "settings" && location.hash.startsWith("#/settings")) { scrollSettings(); return; }
   const dirtyHere = (srvDirty && page === "servers" && !location.hash.startsWith("#/servers")) || (setDirty && page === "settings" && !location.hash.startsWith("#/settings"));
   if (dirtyHere) {
